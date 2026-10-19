@@ -1,0 +1,12 @@
+{
+  "id": "mock-idempotent-replay",
+  "title": "运行创建幂等：同键同体重放返回同一 run_id",
+  "requires_slow_mock": false,
+  "message": "幂等重放测试",
+  "repeat_run": true,
+  "expect": {
+    "terminal": "run.completed",
+    "assistant_contains": "这是模拟回复：幂等重放测试",
+    "history_state": "completed"
+  }
+}

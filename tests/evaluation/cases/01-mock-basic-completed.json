@@ -1,0 +1,12 @@
+{
+  "id": "mock-basic-completed",
+  "title": "模拟提供方：基础回复完成并持久化",
+  "requires_slow_mock": false,
+  "message": "你好，请回复",
+  "expect": {
+    "terminal": "run.completed",
+    "delta_min": 1,
+    "assistant_contains": "这是模拟回复：你好，请回复",
+    "history_state": "completed"
+  }
+}

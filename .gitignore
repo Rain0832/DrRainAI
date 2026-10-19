@@ -9,8 +9,13 @@
 build/
 dist/
 coverage/
+node_modules/
+.venv/
 __pycache__/
 *.py[cod]
+apps/api-gateway/api-gateway
+test-results/
+playwright-report/
 
 # Editor and operating system files / 编辑器与系统文件
 .DS_Store

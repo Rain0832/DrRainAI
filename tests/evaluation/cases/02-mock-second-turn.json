@@ -1,0 +1,15 @@
+{
+  "id": "mock-second-turn-context",
+  "title": "模拟提供方：第二轮回复引用最新用户消息（上下文接线）",
+  "requires_slow_mock": false,
+  "message": "第一问",
+  "expect": {
+    "terminal": "run.completed",
+    "assistant_contains": "这是模拟回复：第一问",
+    "history_state": "completed"
+  },
+  "followup": {
+    "message": "第二问",
+    "assistant_contains": "这是模拟回复：第二问"
+  }
+}

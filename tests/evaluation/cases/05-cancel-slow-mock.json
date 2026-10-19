@@ -1,0 +1,11 @@
+{
+  "id": "cancel-slow-mock",
+  "title": "取消运行：确定终态 run.cancelled 与空内容占位（需慢速模拟提供方）",
+  "requires_slow_mock": true,
+  "message": "取消场景合成消息",
+  "cancel": true,
+  "expect": {
+    "terminal": "run.cancelled",
+    "history_placeholder": true
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "id": "invalid-message-too-long",
+  "title": "超长消息在创建运行前被拒（20001 字符）",
+  "requires_slow_mock": false,
+  "message_repeat": 20001,
+  "expect_http_error": {
+    "status": 400,
+    "code": "INVALID_REQUEST"
+  }
+}

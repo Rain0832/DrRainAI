@@ -1,0 +1,135 @@
+name: Integration
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    name: 集成验收
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CORE_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22.x"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 构建 Core
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpq-dev postgresql-client
+          cmake -S apps/core-service -B apps/core-service/build
+          cmake --build apps/core-service/build
+      - name: 构建 Gateway
+        run: go build -o /tmp/drrain-gateway .
+        working-directory: apps/api-gateway
+      - name: 应用数据库迁移
+        run: psql "$CORE_DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/core-service/migrations/0001_init.sql
+      - name: 创建合成测试账号
+        run: |
+          E2E_PASSWORD="$(openssl rand -hex 16)"
+          E2E_PASSWORD_B="$(openssl rand -hex 16)"
+          echo "$E2E_PASSWORD" | apps/core-service/build/core-admin create-user --identifier alice --display-name "Alice 合成"
+          echo "$E2E_PASSWORD_B" | apps/core-service/build/core-admin create-user --identifier bob --display-name "Bob 合成"
+          {
+            echo "E2E_IDENTIFIER=alice"
+            echo "E2E_PASSWORD=$E2E_PASSWORD"
+            echo "E2E_IDENTIFIER_B=bob"
+            echo "E2E_PASSWORD_B=$E2E_PASSWORD_B"
+            echo "E2E_TEST_CANCEL=1"
+          } >> "$GITHUB_ENV"
+      - name: 启动 Agent
+        run: |
+          PYTHONPATH=apps/agent-runtime/src AGENT_PROVIDER=mock AGENT_MOCK_DELAY_MS=500 \
+            nohup python3 -m drrain_agent > /tmp/agent.log 2>&1 &
+      - name: 启动 Core
+        run: |
+          nohup apps/core-service/build/core-service > /tmp/core.log 2>&1 &
+      - name: 启动 Gateway
+        run: |
+          nohup /tmp/drrain-gateway > /tmp/gateway.log 2>&1 &
+      - name: 连通冒烟
+        run: bash tests/integration/smoke.sh
+      - name: 验收（授权/幂等/SSE/历史/跨用户/取消）
+        run: bash tests/integration/api.sh
+      - name: Agent 评测集（用户可见结果级）
+        run: python3 tests/evaluation/run_eval.py --identifier "$E2E_IDENTIFIER" --password "$E2E_PASSWORD" --output /tmp/eval-report.json
+      - name: 失败时输出日志
+        if: failure()
+        run: |
+          echo "--- core.log ---"; cat /tmp/core.log || true
+          echo "--- agent.log ---"; cat /tmp/agent.log || true
+          echo "--- gateway.log ---"; cat /tmp/gateway.log || true
+      - name: 归档评测报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: /tmp/eval-report.json
+          if-no-files-found: ignore
+
+  e2e:
+    name: 浏览器端到端（Playwright）
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      E2E_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22.x"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: 安装构建依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpq-dev postgresql-client
+      - name: 安装 Web 依赖与 Playwright Chromium
+        working-directory: apps/web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: 端到端（接口 + 浏览器）
+        run: bash tests/e2e/run_e2e.sh
+      - name: 失败时归档报告与日志
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+          if-no-files-found: ignore
