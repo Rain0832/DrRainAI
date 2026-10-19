@@ -1,0 +1,216 @@
+:root {
+  color-scheme: light;
+  font-family: system-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #f5f6f8;
+  color: #1f2329;
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 20px;
+  background: #ffffff;
+  border-bottom: 1px solid #e3e6ea;
+}
+
+header h1 {
+  font-size: 18px;
+  margin: 0;
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #4a5460;
+}
+
+button {
+  padding: 6px 14px;
+  border: 1px solid #cbd2d9;
+  border-radius: 6px;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+button.active {
+  border-color: #2f6fed;
+  color: #2f6fed;
+}
+
+.hint {
+  color: #6b7580;
+}
+
+.error {
+  margin: 8px 20px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #fdecec;
+  color: #b42318;
+}
+
+.login {
+  max-width: 360px;
+  margin: 60px auto;
+  padding: 24px;
+  background: #ffffff;
+  border: 1px solid #e3e6ea;
+  border-radius: 10px;
+}
+
+.login form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.login label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  color: #4a5460;
+}
+
+.login input,
+.composer textarea {
+  padding: 8px 10px;
+  border: 1px solid #cbd2d9;
+  border-radius: 6px;
+  font: inherit;
+}
+
+.layout {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.conversations {
+  width: 260px;
+  padding: 16px;
+  background: #ffffff;
+  border-right: 1px solid #e3e6ea;
+  overflow-y: auto;
+}
+
+.conversations ul {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.conversations li button {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.conversation-time {
+  font-size: 12px;
+  color: #6b7580;
+}
+
+.conversations .empty {
+  color: #6b7580;
+  padding: 8px 0;
+}
+
+.chat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 16px 20px;
+}
+
+.chat.placeholder {
+  align-items: center;
+  justify-content: center;
+  color: #6b7580;
+}
+
+.messages {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 0;
+}
+
+.bubble {
+  max-width: 72%;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #e3e6ea;
+  align-self: flex-start;
+}
+
+.bubble.own {
+  align-self: flex-end;
+  background: #e7f0ff;
+  border-color: #c8dcff;
+}
+
+.bubble p {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.bubble .meta {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: #6b7580;
+}
+
+.composer {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  padding-top: 12px;
+  border-top: 1px solid #e3e6ea;
+}
+
+.composer textarea {
+  flex: 1;
+  resize: vertical;
+}
+
+.health {
+  padding: 6px 20px;
+  font-size: 12px;
+  color: #6b7580;
+  background: #ffffff;
+  border-top: 1px solid #e3e6ea;
+}
