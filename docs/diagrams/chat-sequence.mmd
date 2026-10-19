@@ -4,25 +4,25 @@ sequenceDiagram
     participant G as Go 网关
     participant C as C++ 业务核心
     participant A as Python Agent
-    participant M as 模型供应商
-    U->>W: 提交消息
-    W->>G: 创建运行 + 幂等键
-    G->>C: 校验所有权；持久化用户消息与运行
+    participant M as 模型供应商（豆包）
+    U->>W: 提交消息（写请求含 CSRF 头）
+    W->>G: 创建运行（Idempotency-Key）
+    Note over G: 校验 Origin 与 CSRF
+    G->>C: 校验身份与所有权；持久化用户消息与运行
     C-->>G: 已授权 run_id
-    G->>A: 执行有界运行
+    G->>A: 执行有界运行（超时与预算见 TIMEOUTS_AND_LIMITS.md）
     A->>M: 模型请求
     M-->>A: 增量输出
-    A->>C: 请求 Authorized Evidence
-    C-->>A: 返回已授权 Published Evidence
     A-->>G: 规范化事件
-    G-->>W: SSE 运行开始 / 文本增量
-    A-->>G: Agent 终态结果
+    G-->>W: SSE：run.started / message.delta（每 15s 心跳注释帧）
+    A-->>G: 终态结果
     G->>C: 持久化 assistant 结果
     alt 持久化成功
-        C-->>G: 已持久化结果
-        G-->>W: run.completed / 运行完成
+        C-->>G: 已持久化
+        G-->>W: run.completed
     else 持久化失败
-        C-->>G: 持久化错误
-        G-->>W: run.failed / 运行失败
+        G-->>W: run.failed（PERSISTENCE_FAILED）
     end
+    Note over G,W: 失败/取消后按策略 A 持久化 state=failed 占位消息
+    Note over A,C: Phase 2：经授权证据检索（MVP 不启用）
     W-->>U: 显示最终状态

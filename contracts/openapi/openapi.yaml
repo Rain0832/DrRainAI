@@ -1,19 +1,93 @@
 openapi: 3.1.0
 info:
-  title: DrRainAI 接口草案
-  version: 0.1.0-draft
-  description: 接口草案；路径与身份验证方式均未批准或实现，认证机制尚未决定。
+  title: DrRainAI 外部接口合同
+  version: 1.0.0
+  description: >
+    仅面向已认证用户，不提供访客与注册（MVP 账号由所有者手工创建）。
+    认证：不透明会话 Cookie（cookieAuth，`__Host-drrain_session`）；全部写请求需 CSRF 双提交（`X-CSRF-Token`）与 Origin 校验。
+    错误码见 `contracts/ERROR_CODES.md`；超时、预算与限制见 `docs/operations/TIMEOUTS_AND_LIMITS.md`；SSE 事件见 `contracts/events/sse-events.md`。
 servers:
   - url: https://api.example.invalid
     description: 占位地址，获批环境后替换。
+security:
+  - cookieAuth: []
+tags:
+  - name: 认证
+  - name: 会话
+  - name: 运行
 paths:
-  /v1/sessions:
+  /v1/auth/login:
     post:
-      operationId: createSession
-      summary: 创建会话
-      description: 提案；MVP 使用已认证用户，不提供访客模式。
+      tags: [认证]
+      operationId: login
+      summary: 登录
+      description: 校验凭据并轮换会话，下发会话与 CSRF Cookie。错误码：401 AUTH_INVALID_CREDENTIALS、423 AUTH_LOCKED、429 RATE_LIMITED。
+      security: []
       parameters:
         - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: 登录成功；响应设置 `__Host-drrain_session`（HttpOnly）与 `__Host-drrain_csrf`（非 HttpOnly，供双提交）Cookie。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Principal'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '423':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/Problem'
+  /v1/auth/logout:
+    post:
+      tags: [认证]
+      operationId: logout
+      summary: 登出
+      description: 撤销当前会话。未认证返回 401 AUTH_REQUIRED。
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: 会话已撤销
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+  /v1/auth/me:
+    get:
+      tags: [认证]
+      operationId: getCurrentPrincipal
+      summary: 当前主体
+      description: 返回当前登录主体及其租户成员关系。
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: 当前主体
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Principal'
+        '401':
+          $ref: '#/components/responses/Problem'
+  /v1/conversations:
+    post:
+      tags: [会话]
+      operationId: createConversation
+      summary: 创建会话
+      description: MVP 创建 1:1 AI 会话；重复提交以 Idempotency-Key 去重。
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CsrfToken'
         - $ref: '#/components/parameters/IdempotencyKey'
       responses:
         '201':
@@ -21,24 +95,71 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Session'
+                $ref: '#/components/schemas/Conversation'
+        '400':
+          $ref: '#/components/responses/Problem'
         '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '409':
           $ref: '#/components/responses/Problem'
         '429':
           $ref: '#/components/responses/Problem'
-  /v1/sessions/{session_id}/runs:
-    post:
-      operationId: createRun
-      summary: 创建聊天运行
-      description: 提案。Core 在调用 Agent 前验证所有权并持久化用户消息与运行。
+    get:
+      tags: [会话]
+      operationId: listConversations
+      summary: 会话列表
+      description: 当前主体可见的会话，按最近更新倒序。
       parameters:
         - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: 会话列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationList'
+        '401':
+          $ref: '#/components/responses/Problem'
+  /v1/conversations/{conversation_id}/messages:
+    get:
+      tags: [会话]
+      operationId: listMessages
+      summary: 消息历史
+      description: 会话内消息按时间正序。失败占位消息 `state=failed` 且内容为空。
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/ConversationId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: 消息列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageList'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+  /v1/conversations/{conversation_id}/runs:
+    post:
+      tags: [运行]
+      operationId: createRun
+      summary: 创建聊天运行
+      description: >
+        Core 先校验会话所有权并持久化用户消息与运行，再调用 Agent。
+        幂等语义：作用域=用户+端点，保留 24h；同键同体重放返回首次结果（同 run_id）；
+        同键不同体或处理中重复返回 409 IDEMPOTENCY_CONFLICT；未携带键不保证幂等。
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/CsrfToken'
         - $ref: '#/components/parameters/IdempotencyKey'
-        - name: session_id
-          in: path
-          required: true
-          schema:
-            type: string
+        - $ref: '#/components/parameters/ConversationId'
       requestBody:
         required: true
         content:
@@ -56,6 +177,8 @@ paths:
           $ref: '#/components/responses/Problem'
         '401':
           $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
         '409':
@@ -64,25 +187,18 @@ paths:
           $ref: '#/components/responses/Problem'
   /v1/runs/{run_id}/events:
     get:
+      tags: [运行]
       operationId: streamRunEvents
       summary: 流式获取运行事件
-      description: SSE 草案；重连与重放未决。
+      description: >
+        事件格式与语义见 contracts/events/sse-events.md；心跳为每 15s 的 `: ping` 注释帧。
+        不支持重放：`Last-Event-ID` 被忽略，断点恢复与恰好一次语义不存在。
       parameters:
         - $ref: '#/components/parameters/RequestId'
-        - name: run_id
-          in: path
-          required: true
-          schema:
-            type: string
-        - name: Last-Event-ID
-          in: header
-          required: false
-          description: 预留；重放语义未决。
-          schema:
-            type: string
+        - $ref: '#/components/parameters/RunId'
       responses:
         '200':
-          description: SSE 流
+          description: SSE 流（text/event-stream）
           content:
             text/event-stream:
               schema:
@@ -93,51 +209,199 @@ paths:
           $ref: '#/components/responses/Problem'
   /v1/runs/{run_id}/cancel:
     post:
+      tags: [运行]
       operationId: cancelRun
-      summary: 请求取消运行
-      description: 尽力取消；终态仍以服务端为准。
+      summary: 取消运行
+      description: 幂等请求；取消生效窗口 ≤5s。已终态返回 409 RUN_ALREADY_TERMINAL。
       parameters:
         - $ref: '#/components/parameters/RequestId'
-        - name: run_id
-          in: path
-          required: true
-          schema:
-            type: string
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/RunId'
       responses:
         '202':
-          description: 已接收取消请求或运行已结束
+          description: 已接收取消请求或运行已停止
         '401':
+          $ref: '#/components/responses/Problem'
+        '403':
           $ref: '#/components/responses/Problem'
         '404':
           $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
 components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: __Host-drrain_session
+      description: 不透明会话 Cookie（HttpOnly、Secure、SameSite=Lax、__Host- 前缀）。
   parameters:
     RequestId:
       name: X-Request-ID
       in: header
       required: false
-      description: Gateway 验证或生成关联 ID。
+      description: Gateway 校验（≤128 字符）或生成的关联 ID；响应头回显。
       schema:
         type: string
+        maxLength: 128
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      description: 双提交 token，值须等于非 HttpOnly 的 `__Host-drrain_csrf` Cookie；写请求同时校验 Origin。
+      schema:
+        type: string
+        minLength: 1
         maxLength: 128
     IdempotencyKey:
       name: Idempotency-Key
       in: header
       required: false
-      description: 重试行为与保留时长待批准。
+      description: 重试去重键；≤128 字符，作用域=用户+端点，保留 24h；语义见创建运行接口说明。
       schema:
         type: string
+        minLength: 1
         maxLength: 128
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: 每页条数；默认 50，上限 200。
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: 不透明分页游标，取自上一页 `next_cursor`。
+      schema:
+        type: string
+    ConversationId:
+      name: conversation_id
+      in: path
+      required: true
+      schema:
+        type: string
+    RunId:
+      name: run_id
+      in: path
+      required: true
+      schema:
+        type: string
   schemas:
-    Session:
+    LoginRequest:
       type: object
-      required: [session_id, created_at]
+      required: [identifier, password]
       properties:
-        session_id:
+        identifier:
           type: string
+          minLength: 1
+          maxLength: 320
+          description: 登录标识（建号时确定；具体形态由实现定稿）。
+        password:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 128
+    Membership:
+      type: object
+      required: [tenant_id, tenant_type, role]
+      properties:
+        tenant_id:
+          type: string
+        tenant_type:
+          type: string
+          enum: [platform, hospital]
+        role:
+          type: string
+          enum: [patient, doctor, hospital_admin, platform_admin]
+    Principal:
+      type: object
+      required: [principal_id, display_name, memberships]
+      properties:
+        principal_id:
+          type: string
+        display_name:
+          type: string
+        memberships:
+          type: array
+          items:
+            $ref: '#/components/schemas/Membership'
+    Participant:
+      type: object
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [principal, assistant]
+        principal_id:
+          type: string
+          description: type=principal 时必填。
+    Conversation:
+      type: object
+      required: [conversation_id, participants, created_at]
+      properties:
+        conversation_id:
+          type: string
+        participants:
+          type: array
+          items:
+            $ref: '#/components/schemas/Participant'
         created_at:
           type: string
           format: date-time
+        last_message_at:
+          type: string
+          format: date-time
+          description: 尚无消息时省略。
+    ConversationList:
+      type: object
+      required: [conversations]
+      properties:
+        conversations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Conversation'
+        next_cursor:
+          type: string
+          description: 存在更多数据时返回；最后一页省略。
+    Message:
+      type: object
+      required: [message_id, conversation_id, sender, addressed_to, content, state, created_at]
+      properties:
+        message_id:
+          type: string
+        conversation_id:
+          type: string
+        sender:
+          $ref: '#/components/schemas/Participant'
+        addressed_to:
+          $ref: '#/components/schemas/Participant'
+        content:
+          type: string
+          maxLength: 20000
+          description: 失败占位消息内容为空串。
+        state:
+          type: string
+          enum: [completed, failed]
+          description: 失败或取消的 AI 回复以 `state=failed` 占位持久化（策略 A）；部分输出不入库。
+        created_at:
+          type: string
+          format: date-time
+    MessageList:
+      type: object
+      required: [messages]
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/Message'
+        next_cursor:
+          type: string
+          description: 存在更多数据时返回；最后一页省略。
     CreateRunRequest:
       type: object
       required: [message]
@@ -146,7 +410,6 @@ components:
           type: string
           minLength: 1
           maxLength: 20000
-          description: 草案上限，待产品评审。
     RunAccepted:
       type: object
       required: [run_id, events_url, status]
@@ -160,8 +423,8 @@ components:
           const: accepted
     Problem:
       type: object
-      description: 兼容 Problem Details 的错误封装。
-      required: [type, title, status, request_id]
+      description: RFC 9457 风格错误；`code` 取值见 contracts/ERROR_CODES.md。
+      required: [type, title, status, code, request_id]
       properties:
         type:
           type: string
@@ -170,6 +433,20 @@ components:
           type: string
         status:
           type: integer
+        code:
+          type: string
+          enum:
+            - AUTH_REQUIRED
+            - AUTH_INVALID_CREDENTIALS
+            - AUTH_LOCKED
+            - FORBIDDEN
+            - NOT_FOUND
+            - INVALID_REQUEST
+            - RATE_LIMITED
+            - IDEMPOTENCY_CONFLICT
+            - RUN_NOT_FOUND
+            - RUN_ALREADY_TERMINAL
+            - INTERNAL
         detail:
           type: string
           description: 安全且不含敏感信息的详情。
@@ -177,7 +454,7 @@ components:
           type: string
   responses:
     Problem:
-      description: 请求失败
+      description: 请求失败（application/problem+json，含稳定 `code`）
       content:
         application/problem+json:
           schema:

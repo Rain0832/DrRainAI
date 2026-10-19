@@ -18,3 +18,5 @@ stateDiagram-v2
     Completed --> [*]
     Failed --> [*]
     Cancelled --> [*]
+    note right of Failed: 错误码见 ERROR_CODES.md；Core 按策略 A 持久化 state=failed 占位消息
+    note right of Cancelled: 按策略 A 持久化 state=failed 占位消息

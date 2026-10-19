@@ -1,16 +1,16 @@
 flowchart TB
     browser[浏览器]
-    subgraph app[DrRainAI / DrRainAI]
+    subgraph app[DrRainAI]
         web[Web 界面\nReact + TypeScript]
         gateway[Go 网关\nGo]
         core[C++ 业务核心\nC++]
         agent[Python Agent 运行时\nPython，单 Agent]
     end
-    db[(PostgreSQL 提案)]
-    provider[模型供应商]
+    db[(PostgreSQL)]
+    provider[模型供应商：豆包/火山方舟]
     browser --> web -->|HTTP + SSE| gateway
     gateway -->|HTTP/JSON| core
     gateway -->|运行 + 规范事件| agent
     core --> db
-    agent -->|供应商接口| provider
-    agent -.->|Authorized Evidence API；仅限已发布且获批证据| core
+    agent -->|ProviderAdapter| provider
+    agent -.->|Phase 2：Authorized Evidence API| core

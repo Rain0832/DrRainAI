@@ -1,15 +1,16 @@
 openapi: 3.1.0
 info:
   title: DrRainAI Authorized Evidence API
-  version: 0.1.0-draft
+  version: 1.0.0
   description: >
-    C++ Core 提供给 Python Agent 的授权证据接口草案。仅返回已授权且处于
-    Published 状态的医疗记录；认证、分页和排序语义仍需所有者批准。
+    C++ Core 提供给 Python Agent 的授权证据接口模板。
+    仅返回已授权且处于 Published 状态的医疗记录。Phase 2 启用，MVP 不实现；
+    内部认证与分页、排序语义属 Phase 2 实施议题，实施前须经所有者批准并更新本文件。
 servers:
   - url: https://core.example.invalid
     description: 占位地址，获批环境后替换。
 paths:
-  /api/v1/evidence/retrieve:
+  /v1/evidence/retrieve:
     post:
       operationId: retrieveEvidence
       summary: 检索授权证据
@@ -90,7 +91,8 @@ components:
       additionalProperties: true
     Problem:
       type: object
-      required: [type, title, status]
+      description: 与主合同一致；`code` 取值见 ../ERROR_CODES.md。
+      required: [type, title, status, code, request_id]
       properties:
         type:
           type: string
@@ -99,9 +101,13 @@ components:
           type: string
         status:
           type: integer
+        code:
+          type: string
         detail:
           type: string
           description: 不含敏感信息的错误详情。
+        request_id:
+          type: string
   responses:
     Problem:
       description: 请求失败

@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.invalid/contracts/run-event.schema.json",
-  "title": "DrRainAI Run Event (Draft) / DrRainAI 运行事件（草案）",
-  "description": "DRAFT: envelope for SSE events; no implementation is implied. / 草案：SSE 事件封装，不代表已实现。",
+  "title": "DrRainAI Run Event v1.0.0 / DrRainAI 运行事件 v1.0.0",
+  "description": "SSE 事件封装合同；语义见 contracts/events/sse-events.md，错误码见 contracts/ERROR_CODES.md。",
   "type": "object",
   "required": [
     "event_id",
@@ -16,7 +16,7 @@
     "event_id": {
       "type": "string",
       "minLength": 1,
-      "description": "Unique within a run if replay is supported. / 若支持重放，则在运行内唯一。"
+      "description": "运行内唯一。v1 不支持重放，Last-Event-ID 被忽略。"
     },
     "run_id": {
       "type": "string"
@@ -236,11 +236,22 @@
       ],
       "properties": {
         "code": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "UPSTREAM_TIMEOUT",
+            "MODEL_ERROR",
+            "MODEL_TIMEOUT",
+            "TOOL_REJECTED",
+            "BUDGET_EXCEEDED",
+            "CANCELLED",
+            "PERSISTENCE_FAILED",
+            "INTERNAL"
+          ],
+          "description": "运行层错误码，见 contracts/ERROR_CODES.md。"
         },
         "message": {
           "type": "string",
-          "description": "Safe and non-sensitive. / 安全且不含敏感信息。"
+          "description": "安全且不含敏感信息；不得包含堆栈或供应商原始错误。"
         },
         "retryable": {
           "type": "boolean"

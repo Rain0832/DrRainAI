@@ -43,7 +43,7 @@
 | `HttpServer/` | muduo HTTP、路由、中间件、静态资源、SSL | `HttpServer/TECHDOC.md`、`HttpServer/src/` | 替换为 Go Gateway；只迁移已批准合同 |
 | `AIServerCore/` | 30 多个 Handler、Service、Repository、启动和路由编排 | `AIServerCore/TECHDOC.md`、`AIServerCore/src/` | 拆分为 Core、Gateway、Agent Runtime |
 | `AIEngine/` | 多模型调用、Agent 工具循环、MCP、视觉、TTS | `AIEngine/TECHDOC.md`、`AIEngine/src/` | 选择性替换；不复制实现 |
-| `Storage/` | MySQL 连接池和预处理语句 | `Storage/TECHDOC.md`、`Storage/src/` | 参考数据访问需求；DrRainAI PostgreSQL 仍待批准 |
+| `Storage/` | MySQL 连接池和预处理语句 | `Storage/TECHDOC.md`、`Storage/src/` | 参考数据访问需求；DrRainAI 采用 PostgreSQL（ADR-03），不迁移模式 |
 | `accounts` | 用户名、密码哈希、邮箱、角色、禁用、失败次数、登录时间 | `ChatServer.cpp:100-116` | 映射为 `Principal`；必须重新设计密码、锁定和删除 |
 | `sessions`、`messages` | 会话、标题、消息角色/内容、软删除、时间戳 | `ChatServer.cpp:118-151`、Repository | 映射为 `Session`、`Message`；重新定义保留和内容访问 |
 | `api_keys`、`invite_codes`、`verification_codes` | 用户密钥、邀请码、邮箱验证码 | `ChatServer.cpp:153-185` | 暂缓迁移；先完成秘密生命周期和身份政策 |
@@ -51,7 +51,7 @@
 | MySQL | 主数据库，8 张表及外键的文档声明 | `ChatServer.cpp`、`Storage/` | 只迁移经批准的实体；不直接迁移模式 |
 | Redis | 内存→Redis→MySQL 会话缓存和上下文缓存 | `Infralib/Cache/SessionCache.*`、`TECHDOC.md` | 不纳入首期，除非有测量需求 |
 | RabbitMQ | 视觉/TTS 异步队列 | `Infralib/Mq/*`、`TaskProducer.cpp` | 不纳入首期，除非确认异步任务需求 |
-| 模型供应商 | 阿里云百炼、火山引擎、百度 TTS | `models.json`、`config.json.example`、`AIEngine/` | 作为受控适配器候选；凭据不迁移 |
+| 模型供应商 | 阿里云百炼、火山引擎、百度 TTS | `models.json`、`config.json.example`、`AIEngine/` | 首发选用火山方舟（豆包）经 ProviderAdapter（ADR-05）；其余仅作参考；凭据不迁移 |
 | MCP | stdio/SSE MCP 客户端及天气示例 | `mcp_config.json`、`McpClientManager.cpp`、`mcp_servers/` | 后续；默认关闭、逐工具授权 |
 | ONNX/OpenCV | 图像识别 | `ImageRecognizer.*`、CI | 后续；先做医疗安全和数据生命周期评审 |
 
