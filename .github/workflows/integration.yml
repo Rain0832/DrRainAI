@@ -34,14 +34,17 @@ jobs:
       - name: 构建 Core
         run: |
           sudo apt-get update
-          sudo apt-get install -y libpq-dev postgresql-client
+          sudo apt-get install -y libpq-dev libargon2-dev postgresql-client
           cmake -S apps/core-service -B apps/core-service/build
           cmake --build apps/core-service/build
       - name: 构建 Gateway
         run: go build -o /tmp/drrain-gateway .
         working-directory: apps/api-gateway
       - name: 应用数据库迁移
-        run: psql "$CORE_DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/core-service/migrations/0001_init.sql
+        run: |
+          psql "$CORE_DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/core-service/migrations/0001_init.sql
+          psql "$CORE_DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/core-service/migrations/0002_schema_migrations.sql
+          test "$(psql "$CORE_DATABASE_URL" -Atc 'SELECT count(*) FROM schema_migrations WHERE version IN (1, 2)')" = "2"
       - name: 创建合成测试账号
         run: |
           E2E_PASSWORD="$(openssl rand -hex 16)"
@@ -116,7 +119,7 @@ jobs:
       - name: 安装构建依赖
         run: |
           sudo apt-get update
-          sudo apt-get install -y libpq-dev postgresql-client
+          sudo apt-get install -y libpq-dev libargon2-dev postgresql-client
       - name: 安装 Web 依赖与 Playwright Chromium
         working-directory: apps/web
         run: |

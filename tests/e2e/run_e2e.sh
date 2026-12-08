@@ -90,6 +90,7 @@ if [ "$DOCKER_MODE" = "1" ]; then
   [ "$ready" = "1" ] || { echo "PostgreSQL 未就绪"; exit 1; }
   if [ "$E2E_SKIP_MIGRATION" != "1" ]; then
     docker exec -i "$PG" psql -v ON_ERROR_STOP=1 -q -U postgres -d "$DB" < apps/core-service/migrations/0001_init.sql
+    docker exec -i "$PG" psql -v ON_ERROR_STOP=1 -q -U postgres -d "$DB" < apps/core-service/migrations/0002_schema_migrations.sql
   fi
 else
   ready=0
@@ -100,6 +101,7 @@ else
   [ "$ready" = "1" ] || { echo "外部 PostgreSQL 未就绪：$DATABASE_URL"; exit 1; }
   if [ "$E2E_SKIP_MIGRATION" != "1" ]; then
     psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f apps/core-service/migrations/0001_init.sql
+    psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f apps/core-service/migrations/0002_schema_migrations.sql
   fi
 fi
 

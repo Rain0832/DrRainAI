@@ -5,7 +5,7 @@
 ## 常用命令
 
 - Gateway（Go 1.22+）：`cd apps/api-gateway && go vet ./... && go test ./...`
-- Core（C++17，需 libpq-dev）：`cmake -S apps/core-service -B apps/core-service/build && cmake --build apps/core-service/build && ctest --test-dir apps/core-service/build`
+- Core（C++20，需 libpq-dev、libargon2-dev）：`cmake -S apps/core-service -B apps/core-service/build && cmake --build apps/core-service/build && ctest --test-dir apps/core-service/build`
 - Agent（Python 3.11+，仅标准库）：`PYTHONPATH=apps/agent-runtime/src python3 -m unittest discover -s apps/agent-runtime/tests`
 - Web（Node 18+）：`cd apps/web && npm install && npm run typecheck && npm test && npm run build`
 - 合同校验：`pip install pyyaml && python3 tools/check_contracts.py`
@@ -19,8 +19,9 @@
 
 ## 本地全链路（手工建号 + 验收脚本）
 
-1. 准备 PostgreSQL（可用临时 Docker 容器，勿动既有数据库实例）并应用迁移：
+1. 准备 PostgreSQL（可用临时 Docker 容器，勿动既有数据库实例）并依序应用迁移：
    `psql "$CORE_DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/core-service/migrations/0001_init.sql`
+   `psql "$CORE_DATABASE_URL" -v ON_ERROR_STOP=1 -f apps/core-service/migrations/0002_schema_migrations.sql`
 2. 构建并创建合成测试账号（口令从标准输入读取）：
    `echo "$PASSWORD" | CORE_DATABASE_URL=... apps/core-service/build/core-admin create-user --identifier alice --display-name "Alice 合成"`
 3. 依次启动 Core（`CORE_DATABASE_URL`）、Agent（`AGENT_PROVIDER=mock`；取消路径测试需较大 `AGENT_MOCK_DELAY_MS`）、Gateway。

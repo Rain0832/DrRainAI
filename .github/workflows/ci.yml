@@ -34,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y libpq-dev
+      - run: sudo apt-get update && sudo apt-get install -y libpq-dev libargon2-dev
       - run: cmake -S apps/core-service -B apps/core-service/build
       - run: cmake --build apps/core-service/build
       - run: ctest --test-dir apps/core-service/build --output-on-failure
