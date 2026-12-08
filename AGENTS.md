@@ -16,6 +16,7 @@
 
 ### 文档与目录
 
+- 开始任务时按 `docs/README.md` 选择与改动直接相关的文档；不要无差别加载整个 `docs/`。
 - 产品事实和待决事项：`docs/product/`
 - 架构与组件职责：`docs/architecture/`
 - 决策：`docs/decisions/`

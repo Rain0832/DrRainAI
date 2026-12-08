@@ -2,7 +2,7 @@
 
 ### 当前状态
 
-本仓库尚处于文档与架构评审阶段，未提供可运行服务。安全设计见 [威胁模型](docs/security/THREAT_MODEL.md)、[医疗安全](docs/security/MEDICAL_SAFETY.md) 和 [隐私与保留](docs/security/PRIVACY_AND_RETENTION.md)。不作合规或安全认证声明。
+本仓库处于实施阶段，包含部分可运行服务与业务流程；这不代表已完成安全审计、临床验证或合规认证。安全设计见 [威胁模型](docs/security/THREAT_MODEL.md)、[医疗安全](docs/security/MEDICAL_SAFETY.md) 和 [隐私与保留](docs/security/PRIVACY_AND_RETENTION.md)。
 
 ### 报告问题
 

@@ -2,7 +2,20 @@
 
 ### 状态
 
-逻辑架构已随 ADR-02 批准；组件尚未实现。不引入 Kubernetes、消息总线、服务网格、独立向量库或容器要求。
+逻辑架构已随 ADR-02 批准，仓库处于分阶段实施中。本文记录目标职责与边界；具体实现和验证状态以代码、CI 与测试记录为准。不引入 Kubernetes、消息总线、服务网格、独立向量库或容器要求。
+
+### 技术栈
+
+| 层 | 选型 | 职责 |
+|---|---|---|
+| 前端 | React + TypeScript + Vite | 交互、会话视图与 SSE 展示 |
+| Gateway | Go | 网络入口、限流/超时、Cookie/CSRF 接入、SSE 代理与取消传播 |
+| Core | C++20 | 领域、身份与授权、业务持久化；不承担公开网络入口与 SSE |
+| Agent Runtime | Python 单 Agent | 有界运行与模型适配；不连接业务数据库 |
+| 数据库 | PostgreSQL | 由 Core 独占访问的持久化存储 |
+| 服务协议 | HTTP/JSON、OpenAPI、JSON Schema、SSE | 对外合同与事件以 `contracts/` 为准 |
+
+各技术选择的背景、备选方案和取舍见 [ADR 索引](../decisions/README.md)。
 
 ### 组件
 
