@@ -265,5 +265,110 @@ else
   echo "SKIP: E2E_TEST_CANCEL!=1，跳过取消与占位消息测试（验收 4/5 的取消路径）"
 fi
 
+# --- 7. 消息分页（契约 v1.0.1：默认最新页；游标向前翻更早） ------------------
+status="$(http POST /v1/conversations "${WRITE_A[@]}" -H "Idempotency-Key: e2e-page-conv-$(uuid)" -d '{}')"
+assert_eq "$status" "201" "创建分页测试会话"
+PAGE_CONVERSATION="$(body_field conversation_id)"
+[ -n "$PAGE_CONVERSATION" ] || fail "分页测试会话缺少 conversation_id"
+
+for i in 1 2 3 4 5; do
+  status="$(http POST "/v1/conversations/$PAGE_CONVERSATION/runs" "${WRITE_A[@]}" \
+    -H "Idempotency-Key: e2e-page-run-$i-$(uuid)" -d "{\"message\":\"分页合成消息 $i\"}")"
+  assert_eq "$status" "202" "创建分页测试运行 $i"
+done
+
+# 等待消息集合稳定（未订阅时不应产生模型回复，但避免异步竞态）
+prev_count="-1"
+count="0"
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  status="$(http GET "/v1/conversations/$PAGE_CONVERSATION/messages?limit=200" "${AUTH_A[@]}")"
+  assert_eq "$status" "200" "分页测试全量读取"
+  cp "$WORK/body" "$WORK/page-all.json"
+  count="$(python3 -c 'import json; print(len(json.load(open("'"$WORK"'/page-all.json", encoding="utf-8"))["messages"]))')"
+  [ "$count" = "$prev_count" ] && break
+  prev_count="$count"
+  sleep 1
+done
+[ "$count" -ge 5 ] || fail "分页测试消息数不足（$count）"
+
+# 分页枚举期间集合可能变化：要求前后全量快照一致，否则重试，保证检查自洽
+attempt=0
+while :; do
+  attempt=$((attempt + 1))
+  status="$(http GET "/v1/conversations/$PAGE_CONVERSATION/messages?limit=200" "${AUTH_A[@]}")"
+  assert_eq "$status" "200" "分页测试全量读取（前）"
+  cp "$WORK/body" "$WORK/page-all-before.json"
+
+  page=0
+  cursor=""
+  : > "$WORK/page-files.txt"
+  while :; do
+    page=$((page + 1))
+    if [ -z "$cursor" ]; then
+      status="$(http GET "/v1/conversations/$PAGE_CONVERSATION/messages?limit=3" "${AUTH_A[@]}")"
+    else
+      status="$(http GET "/v1/conversations/$PAGE_CONVERSATION/messages?limit=3&cursor=$cursor" "${AUTH_A[@]}")"
+    fi
+    assert_eq "$status" "200" "分页读取第 $page 页"
+    cp "$WORK/body" "$WORK/page-$page.json"
+    echo "$WORK/page-$page.json" >> "$WORK/page-files.txt"
+    cursor="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("next_cursor", ""))' "$WORK/page-$page.json")"
+    if [ -z "$cursor" ]; then
+      break
+    fi
+    [ "$page" -lt 20 ] || fail "分页未收敛（超过 20 页）"
+  done
+
+  status="$(http GET "/v1/conversations/$PAGE_CONVERSATION/messages?limit=200" "${AUTH_A[@]}")"
+  assert_eq "$status" "200" "分页测试全量读取（后）"
+  cp "$WORK/body" "$WORK/page-all.json"
+  if cmp -s "$WORK/page-all-before.json" "$WORK/page-all.json"; then
+    break
+  fi
+  [ "$attempt" -lt 10 ] || fail "分页期间消息集合持续变化，无法获得稳定快照"
+  sleep 2
+done
+
+python3 - "$WORK/page-all.json" "$WORK/page-files.txt" <<'PY' || fail "消息分页不符合契约 v1.0.1"
+import json, sys
+
+all_messages = json.load(open(sys.argv[1], encoding="utf-8"))["messages"]
+page_files = [line.strip() for line in open(sys.argv[2], encoding="utf-8") if line.strip()]
+pages = [json.load(open(path, encoding="utf-8"))["messages"] for path in page_files]
+
+if len(pages) < 2:
+    print(f"期望至少 2 页，实际 {len(pages)}", file=sys.stderr)
+    sys.exit(1)
+all_ids = [m["message_id"] for m in all_messages]
+# 分页按「最新页在前」依次取回，需反转为时间正序后与全量比较。
+flat_ids = [m["message_id"] for page in reversed(pages) for m in page]
+if flat_ids != all_ids:
+    print(f"分页拼接与全量不一致：全量 {len(all_ids)} 条（{len(pages)} 页）", file=sys.stderr)
+    for i, (left, right) in enumerate(zip(all_ids, flat_ids)):
+        if left != right:
+            print(f"首个差异位于第 {i + 1} 条：全量 {left}，分页 {right}", file=sys.stderr)
+            break
+    if len(flat_ids) != len(all_ids):
+        print(f"条数不同：全量 {len(all_ids)}，分页 {len(flat_ids)}", file=sys.stderr)
+    sys.exit(1)
+if pages[0][-1]["message_id"] != all_messages[-1]["message_id"]:
+    print("首页未以最新消息结尾（默认应为最新一页）", file=sys.stderr)
+    sys.exit(1)
+last_page_ids = [m["message_id"] for m in pages[-1]]
+if all_messages[0]["message_id"] not in last_page_ids:
+    print("末页未包含最早消息", file=sys.stderr)
+    sys.exit(1)
+for page_number, page_messages in enumerate(pages[:-1], start=1):
+    if len(page_messages) != 3:
+        print(f"第 {page_number} 页条数应为 3，实际 {len(page_messages)}", file=sys.stderr)
+        sys.exit(1)
+PY
+pass "验收 7：消息分页默认最新页、向前翻更早、无重复遗漏"
+
+status="$(http GET "/v1/conversations/$PAGE_CONVERSATION/messages?cursor=not-a-uuid" "${AUTH_A[@]}")"
+assert_eq "$status" "400" "非法 cursor 被拒"
+assert_eq "$(body_code)" "INVALID_REQUEST" "非法 cursor 错误码"
+pass "验收 7b：非法分页游标返回 400 INVALID_REQUEST"
+
 echo
 echo "全部通过的验收项与单元测试合并覆盖见 docs/testing/TEST_STRATEGY.md（验收 6 的持久化故障注入在单测覆盖）。"

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DrRainAI 外部接口合同
-  version: 1.0.0
+  version: 1.0.1
   description: >
     仅面向已认证用户，不提供访客与注册（MVP 账号由所有者手工创建）。
     认证：不透明会话 Cookie（cookieAuth，`__Host-drrain_session`）；全部写请求需 CSRF 双提交（`X-CSRF-Token`）与 Origin 校验。
@@ -129,7 +129,10 @@ paths:
       tags: [会话]
       operationId: listMessages
       summary: 消息历史
-      description: 会话内消息按时间正序。失败占位消息 `state=failed` 且内容为空。
+      description: >
+        会话内消息按时间正序返回，默认返回最新一页（最多 limit 条）；
+        `next_cursor` 取自上一页，用于继续获取更早的消息。游标不透明。
+        失败占位消息 `state=failed` 且内容为空。
       parameters:
         - $ref: '#/components/parameters/RequestId'
         - $ref: '#/components/parameters/ConversationId'
@@ -276,7 +279,7 @@ components:
       name: cursor
       in: query
       required: false
-      description: 不透明分页游标，取自上一页 `next_cursor`。
+      description: 不透明分页游标，取自上一页 `next_cursor`；用于获取更早的消息。
       schema:
         type: string
     ConversationId:
@@ -401,7 +404,7 @@ components:
             $ref: '#/components/schemas/Message'
         next_cursor:
           type: string
-          description: 存在更多数据时返回；最后一页省略。
+          description: 存在更早的消息时返回；没有更早消息时省略。
     CreateRunRequest:
       type: object
       required: [message]

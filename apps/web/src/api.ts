@@ -102,8 +102,16 @@ export const api = {
   listConversations: () => request<ConversationList>("GET", "/v1/conversations"),
   createConversation: (idempotencyKey: string) =>
     request<Conversation>("POST", "/v1/conversations", { body: {}, idempotencyKey }),
-  listMessages: (conversationId: string) =>
-    request<MessageList>("GET", `/v1/conversations/${encodeURIComponent(conversationId)}/messages`),
+  listMessages: (conversationId: string, options: { cursor?: string } = {}) => {
+    const query = new URLSearchParams({ limit: "20" });
+    if (options.cursor !== undefined) {
+      query.set("cursor", options.cursor);
+    }
+    return request<MessageList>(
+      "GET",
+      `/v1/conversations/${encodeURIComponent(conversationId)}/messages?${query.toString()}`,
+    );
+  },
   createRun: (conversationId: string, message: string, idempotencyKey: string) =>
     request<RunAccepted>("POST", `/v1/conversations/${encodeURIComponent(conversationId)}/runs`, {
       body: { message },

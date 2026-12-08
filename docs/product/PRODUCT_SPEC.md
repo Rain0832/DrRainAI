@@ -12,7 +12,7 @@ MVP 主流程为：用户以手工创建的账号登录（关闭注册），创�
 
 ### 能力范围
 
-聊天、会话历史为 MVP 基线（合同 v1.0.0）；多模型供应商为 P1；患者-医生-AI 群聊、MCP/工具、检索、图像、语音与管理界面为后续/Phase 2，范围见 [MVP 范围](MVP_SCOPE.md) 和 [旧项目迁移映射](../migration/LEGACY_REFERENCE_MAP.md)。
+聊天、会话历史为 MVP 基线（合同 v1.0.1）；多模型供应商为 P1；患者-医生-AI 群聊、MCP/工具、检索、图像、语音与管理界面为后续/Phase 2，范围见 [MVP 范围](MVP_SCOPE.md) 和 [旧项目迁移映射](../migration/LEGACY_REFERENCE_MAP.md)。
 
 ### 安全与隐私
 

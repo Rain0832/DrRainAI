@@ -107,7 +107,7 @@ describe("App 用户可见流程", () => {
         conversations.push(conversation);
         return jsonResponse(201, conversation);
       }
-      if (url === "/v1/conversations/c1/messages") {
+      if (url.startsWith("/v1/conversations/c1/messages")) {
         return jsonResponse(200, { messages });
       }
       if (url === "/v1/conversations/c1/runs" && method === "POST") {
@@ -148,5 +148,66 @@ describe("App 用户可见流程", () => {
       expect(screen.getByRole("button", { name: "发送" })).toBeTruthy();
     });
     expect(screen.getAllByText("你好").length).toBeGreaterThan(0);
+  });
+
+  it("长会话分页：默认最新一页，点击加载更早补齐且不重复", async () => {
+    const makeMessage = (id: string, content: string, index: number): Message => ({
+      message_id: id,
+      conversation_id: "c1",
+      sender:
+        index % 2 === 0
+          ? { type: "principal", principal_id: "u1" }
+          : { type: "assistant" },
+      addressed_to:
+        index % 2 === 0 ? { type: "assistant" } : { type: "principal", principal_id: "u1" },
+      content,
+      state: "completed",
+      created_at: `2026-01-01T00:00:0${index}.000Z`,
+    });
+    const all = [1, 2, 3, 4, 5, 6].map((index) => makeMessage(`m${index}`, `分页消息 ${index}`, index));
+    const pages: Record<string, { messages: Message[]; next_cursor?: string }> = {
+      "": { messages: [all[4], all[5]], next_cursor: "cur-2" },
+      "cur-2": { messages: [all[2], all[3]], next_cursor: "cur-3" },
+      "cur-3": { messages: [all[0], all[1]] },
+    };
+
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/v1/auth/me") {
+        return jsonResponse(200, { principal_id: "u1", display_name: "Alice 合成", memberships: [] });
+      }
+      if (url === "/healthz") {
+        return jsonResponse(200, { service: "gateway", status: "ok", core: "ok", agent: "ok" });
+      }
+      if (url === "/v1/conversations") {
+        return jsonResponse(200, {
+          conversations: [{ conversation_id: "c1", participants: [], created_at: "2026-01-01T00:00:00.000Z" }],
+        });
+      }
+      if (url.startsWith("/v1/conversations/c1/messages")) {
+        const query = url.includes("?") ? url.slice(url.indexOf("?") + 1) : "";
+        const cursor = new URLSearchParams(query).get("cursor") ?? "";
+        return jsonResponse(200, pages[cursor]);
+      }
+      throw new Error(`未预期的请求: ${url}`);
+    }));
+
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /AI 会话/ }));
+
+    await screen.findByText("分页消息 5");
+    expect(screen.queryByText("分页消息 1")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "加载更早" }));
+    await screen.findByText("分页消息 3");
+    expect(screen.queryByText("分页消息 1")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "加载更早" }));
+    await screen.findByText("分页消息 1");
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "加载更早" })).toBeNull();
+    });
+    expect(screen.getAllByText("分页消息 3").length).toBe(1);
+    expect(screen.getAllByText("分页消息 5").length).toBe(1);
   });
 });

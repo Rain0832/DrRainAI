@@ -48,6 +48,63 @@ test.describe("登录与会话", () => {
     await expect(page.locator(".bubble").filter({ hasText: "E2E 合成消息" }).first()).toBeVisible();
     await expect(page.locator(".bubble.assistant").last()).toContainText("这是模拟回复：E2E 合成消息");
   });
+
+  test("长会话：默认最新一页，加载更早可见最早消息且不重复", async ({ page }) => {
+    test.slow();
+    await page.goto("/");
+    await page.getByLabel("登录标识").fill(identifier);
+    await page.getByLabel("密码").fill(password);
+    await page.getByRole("button", { name: "登录" }).click();
+    await expect(page.getByRole("button", { name: "退出登录" })).toBeVisible();
+
+    // 经页面上下文直连 API 造 21 条用户消息（不订阅事件流，无需等待模型回复）。
+    const conversationId = await page.evaluate(async () => {
+      const csrf = document.cookie
+        .split(";")
+        .map((part) => part.trim())
+        .find((part) => part.startsWith("__Host-drrain_csrf="));
+      const token = csrf === undefined ? "" : decodeURIComponent(csrf.slice("__Host-drrain_csrf=".length));
+      const headers = { "Content-Type": "application/json", "X-CSRF-Token": token };
+      const created = await fetch("/v1/conversations", {
+        method: "POST",
+        headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
+        body: "{}",
+      });
+      const { conversation_id: id } = (await created.json()) as { conversation_id: string };
+      for (let i = 1; i <= 21; i += 1) {
+        await fetch(`/v1/conversations/${id}/runs`, {
+          method: "POST",
+          headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
+          body: JSON.stringify({ message: `分页消息 ${i}` }),
+        });
+      }
+      return id;
+    });
+
+    await page.reload();
+    const index = await page.evaluate(async (id) => {
+      const response = await fetch("/v1/conversations");
+      const payload = (await response.json()) as { conversations: { conversation_id: string }[] };
+      return payload.conversations.findIndex((conversation) => conversation.conversation_id === id);
+    }, conversationId);
+    expect(index).toBeGreaterThanOrEqual(0);
+    await page.locator(".conversations li button").nth(index).click();
+
+    await expect(page.getByText("分页消息 21", { exact: true })).toBeVisible();
+    await expect(page.getByText("分页消息 1", { exact: true })).toHaveCount(0);
+
+    for (let i = 0; i < 6; i += 1) {
+      const loadOlder = page.getByRole("button", { name: "加载更早" });
+      if (!(await loadOlder.isVisible().catch(() => false))) {
+        break;
+      }
+      await loadOlder.click({ timeout: 5_000 }).catch(() => undefined);
+    }
+
+    await expect(page.getByText("分页消息 1", { exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText("分页消息 21", { exact: true })).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "加载更早" })).toHaveCount(0);
+  });
 });
 
 test.describe("取消", () => {

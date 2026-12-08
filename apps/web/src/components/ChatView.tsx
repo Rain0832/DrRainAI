@@ -23,6 +23,8 @@ interface Props {
 export function ChatView({ conversation, principal, onConversationChanged }: Props) {
   const conversationId = conversation.conversation_id;
   const [messages, setMessages] = useState<Message[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [input, setInput] = useState("");
   const [running, setRunning] = useState<Running | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -32,13 +34,34 @@ export function ChatView({ conversation, principal, onConversationChanged }: Pro
     try {
       const list = await api.listMessages(conversationId);
       setMessages(list.messages);
+      setNextCursor(list.next_cursor ?? null);
     } catch (caught) {
       setError(describeError(caught));
     }
   }, [conversationId]);
 
+  const loadOlder = useCallback(async () => {
+    if (nextCursor === null || loadingOlder) {
+      return;
+    }
+    setLoadingOlder(true);
+    try {
+      const list = await api.listMessages(conversationId, { cursor: nextCursor });
+      setMessages((prev) => {
+        const known = new Set(prev.map((message) => message.message_id));
+        return [...list.messages.filter((message) => !known.has(message.message_id)), ...prev];
+      });
+      setNextCursor(list.next_cursor ?? null);
+    } catch (caught) {
+      setError(describeError(caught));
+    } finally {
+      setLoadingOlder(false);
+    }
+  }, [conversationId, loadingOlder, nextCursor]);
+
   useEffect(() => {
     setMessages([]);
+    setNextCursor(null);
     setError(null);
     setRunning(null);
     setInput("");
@@ -158,6 +181,11 @@ export function ChatView({ conversation, principal, onConversationChanged }: Pro
     <section className="chat">
       <div className="messages">
         {messages.length === 0 && <p className="hint">提交你的第一个问题即可开始。</p>}
+        {messages.length > 0 && nextCursor !== null && (
+          <button type="button" className="load-older" disabled={loadingOlder} onClick={() => void loadOlder()}>
+            {loadingOlder ? "加载中…" : "加载更早"}
+          </button>
+        )}
         {messages.map((message) => (
           <MessageBubble key={message.message_id} message={message} own={message.sender.principal_id === principal.principal_id} />
         ))}

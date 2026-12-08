@@ -373,7 +373,8 @@ http::HttpResponse HandleListMessages(const Deps& deps, const http::HttpRequest&
     body["messages"] = json::Value(std::move(items));
     if (has_more && !rows.empty())
     {
-        body["next_cursor"] = json::Value(rows.back().message_id);
+        // 契约 v1.0.1：next_cursor 取页内最旧消息，用于向前翻更早。
+        body["next_cursor"] = json::Value(rows.front().message_id);
     }
     return Json(200, json::Value(std::move(body)), request_id);
 }

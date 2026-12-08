@@ -195,19 +195,23 @@ MessageRow ChatRepo::ReadMessage(const db::Result& result, int row)
 std::vector<MessageRow> ChatRepo::ListMessages(const std::string& conversation_id, int limit,
                                                const std::optional<std::string>& cursor, bool* has_more)
 {
+    // 契约 v1.0.1：无 cursor 返回最新一页，cursor 指向更早方向；结果按时间正序返回。
     const db::Result result = conn_.Query(
-        std::string("SELECT ") + kMessageColumns +
+        std::string("SELECT * FROM (SELECT ") + kMessageColumns +
             " FROM messages"
             " WHERE conversation_id = $1"
-            "   AND ($2::uuid IS NULL OR (created_at, message_id) >"
+            "   AND ($2::uuid IS NULL OR (created_at, message_id) <"
             "        (SELECT created_at, message_id FROM messages WHERE message_id = $2))"
-            " ORDER BY created_at ASC, message_id ASC LIMIT $3",
+            " ORDER BY created_at DESC, message_id DESC LIMIT $3) page"
+            " ORDER BY created_at ASC, message_id ASC",
         {conversation_id, cursor.has_value() ? *cursor : std::optional<std::string>(), std::to_string(limit + 1)});
 
     std::vector<MessageRow> rows;
     const int count = result.RowCount();
     *has_more = count > limit;
-    for (int i = 0; i < count && i < limit; ++i)
+    // 多取的一条是页内最旧消息（正序结果首位），跳过以维持 limit 条上限。
+    const int skip = *has_more ? 1 : 0;
+    for (int i = skip; i < count; ++i)
     {
         rows.push_back(ReadMessage(result, i));
     }
