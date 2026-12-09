@@ -13,9 +13,12 @@ import (
 )
 
 // SSE 超时与心跳（docs/operations/TIMEOUTS_AND_LIMITS.md）
-const (
+var (
 	sseFirstEventTimeout = 30 * time.Second
 	sseIdleTimeout       = 60 * time.Second
+)
+
+const (
 	sseTotalTimeout      = 300 * time.Second
 	sseHeartbeatInterval = 15 * time.Second
 )
@@ -160,19 +163,32 @@ func resetTimer(timer *time.Timer, d time.Duration) {
 // streamRun 连接 Agent 事件流并逐帧处理；心跳 15s、闲置 60s、总时长 300s。
 func (a *app) streamRun(w http.ResponseWriter, r *http.Request, runID string, info authorizeInfo) {
 	requestID := info.RequestID
+	firstEventDeadline := time.Now().Add(sseFirstEventTimeout)
 	streamCtx, streamCancel := context.WithTimeout(r.Context(), sseTotalTimeout)
 	defer streamCancel()
 
 	resp, err := a.up.agentStream(streamCtx, "/internal/v1/runs/"+url.PathEscape(runID)+"/events")
 	if err != nil {
-		if r.Context().Err() == nil {
-			writeProblem(w, requestID, http.StatusInternalServerError, "INTERNAL", "无法连接 Agent")
+		if r.Context().Err() != nil {
+			a.cancelRunBestEffort(runID)
+			return
 		}
+		errorCode := "INTERNAL"
+		if isTimeoutError(err) {
+			errorCode = "UPSTREAM_TIMEOUT"
+		}
+		a.failRunBeforeStream(runID, errorCode)
+		writeProblem(w, requestID, http.StatusInternalServerError, "INTERNAL", "无法连接 Agent")
 		return
 	}
 	defer resp.Body.Close()
+	if r.Context().Err() != nil {
+		a.cancelRunBestEffort(runID)
+		return
+	}
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+		a.failRunBeforeStream(runID, "INTERNAL")
 		if resp.StatusCode == http.StatusNotFound {
 			writeProblem(w, requestID, http.StatusNotFound, "RUN_NOT_FOUND", "")
 		} else {
@@ -206,7 +222,7 @@ func (a *app) streamRun(w http.ResponseWriter, r *http.Request, runID string, in
 		}
 	}()
 
-	idle := time.NewTimer(sseFirstEventTimeout)
+	idle := time.NewTimer(time.Until(firstEventDeadline))
 	defer idle.Stop()
 	heartbeat := time.NewTicker(sseHeartbeatInterval)
 	defer heartbeat.Stop()
@@ -230,7 +246,6 @@ loop:
 				}
 				break loop
 			}
-			resetTimer(idle, sseIdleTimeout)
 			trimmed := strings.TrimRight(line, "\r\n")
 			switch {
 			case strings.HasPrefix(trimmed, "event:"):
@@ -244,6 +259,7 @@ loop:
 				done, broken := a.handleAgentFrame(w, flusher, runID, info, eventType, strings.Join(dataLines, "\n"))
 				eventType = ""
 				dataLines = dataLines[:0]
+				resetTimer(idle, sseIdleTimeout)
 				if broken || done {
 					terminalSent = true
 					break loop
@@ -266,6 +282,13 @@ loop:
 	if clientGone && !terminalSent {
 		a.cancelRunBestEffort(runID)
 	}
+}
+
+func (a *app) failRunBeforeStream(runID, errorCode string) {
+	ctx, cancel := context.WithTimeout(context.Background(), coreWriteTimeout)
+	_, _ = a.coreFinalize(ctx, runID, finalizeRequest{Outcome: "failed", ErrorCode: errorCode})
+	cancel()
+	a.agentCancelBestEffort(runID)
 }
 
 // handleAgentFrame 处理一帧 Agent 事件（完整 SSE 帧）；

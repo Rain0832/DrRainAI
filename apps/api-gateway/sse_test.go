@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -312,6 +313,204 @@ func TestSSEUpstreamEndsWithoutTerminal(t *testing.T) {
 	finals := core.finalizes()
 	if len(finals) != 1 || finals[0].Outcome != "failed" || finals[0].ErrorCode != "UPSTREAM_TIMEOUT" {
 		t.Fatalf("finalizes = %+v", finals)
+	}
+}
+
+func TestSSEFirstEventTimeoutIgnoresComments(t *testing.T) {
+	firstEventTimeout, idleTimeout := sseFirstEventTimeout, sseIdleTimeout
+	sseFirstEventTimeout = 25 * time.Millisecond
+	sseIdleTimeout = 250 * time.Millisecond
+	defer func() {
+		sseFirstEventTimeout, sseIdleTimeout = firstEventTimeout, idleTimeout
+	}()
+
+	core := &sseStubCore{authorizeBody: `{"status":"running","request_id":"req-1"}`}
+	coreSrv := startStub(t, core.handler())
+	cancelHits := int32(0)
+	agentSrv := startStub(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/cancel"):
+			increment(&cancelHits)
+			w.WriteHeader(http.StatusAccepted)
+		case strings.HasSuffix(r.URL.Path, "/events"):
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.WriteHeader(http.StatusOK)
+			if flusher, ok := w.(http.Flusher); ok {
+				flusher.Flush()
+			}
+			_, _ = io.WriteString(w, ": ping\n\n")
+			if flusher, ok := w.(http.Flusher); ok {
+				flusher.Flush()
+			}
+			<-r.Context().Done()
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+
+	a := newTestApp(t, coreSrv, agentSrv)
+	rec := httptest.NewRecorder()
+	start := time.Now()
+	a.routes().ServeHTTP(rec, sseRequest("/v1/runs/run-1/events"))
+	elapsed := time.Since(start)
+
+	frames := sseFrames(t, rec.Body.String())
+	if len(frames) != 1 || frames[0].Type != "run.failed" {
+		t.Fatalf("frames = %+v", frames)
+	}
+	data := frameData[struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}](t, frames[0])
+	if data.Error.Code != "UPSTREAM_TIMEOUT" {
+		t.Fatalf("code = %q", data.Error.Code)
+	}
+	if elapsed >= idleTimeout {
+		t.Fatalf("first event timeout took %s, expected less than idle timeout %s", elapsed, idleTimeout)
+	}
+	finals := core.finalizes()
+	if len(finals) != 1 || finals[0].Outcome != "failed" || finals[0].ErrorCode != "UPSTREAM_TIMEOUT" {
+		t.Fatalf("finalizes = %+v", finals)
+	}
+	if count(&cancelHits) == 0 {
+		t.Fatal("agent cancel not called")
+	}
+}
+
+func TestSSEResponseHeaderTimeoutFinalizesRun(t *testing.T) {
+	core := &sseStubCore{authorizeBody: `{"status":"running","request_id":"req-1"}`}
+	coreSrv := startStub(t, core.handler())
+	cancelHits := int32(0)
+	agentSrv := startStub(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/cancel"):
+			increment(&cancelHits)
+			w.WriteHeader(http.StatusAccepted)
+		case strings.HasSuffix(r.URL.Path, "/events"):
+			<-r.Context().Done()
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+
+	a := newTestApp(t, coreSrv, agentSrv)
+	a.up.streamClient = newHTTPClient(agentConnectTimeout, 20*time.Millisecond)
+	rec := httptest.NewRecorder()
+	a.routes().ServeHTTP(rec, sseRequest("/v1/runs/run-1/events"))
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if problem := decodeProblem(t, rec); problem.Code != "INTERNAL" {
+		t.Fatalf("problem = %+v", problem)
+	}
+	finals := core.finalizes()
+	if len(finals) != 1 || finals[0].Outcome != "failed" || finals[0].ErrorCode != "UPSTREAM_TIMEOUT" {
+		t.Fatalf("finalizes = %+v", finals)
+	}
+	if count(&cancelHits) == 0 {
+		t.Fatal("agent cancel not called")
+	}
+}
+
+func TestSSERejectedStreamFinalizesRun(t *testing.T) {
+	core := &sseStubCore{authorizeBody: `{"status":"running","request_id":"req-1"}`}
+	coreSrv := startStub(t, core.handler())
+	cancelHits := int32(0)
+	agentSrv := startStub(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/cancel"):
+			increment(&cancelHits)
+			w.WriteHeader(http.StatusAccepted)
+		case strings.HasSuffix(r.URL.Path, "/events"):
+			w.WriteHeader(http.StatusServiceUnavailable)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+
+	a := newTestApp(t, coreSrv, agentSrv)
+	rec := httptest.NewRecorder()
+	a.routes().ServeHTTP(rec, sseRequest("/v1/runs/run-1/events"))
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if problem := decodeProblem(t, rec); problem.Code != "INTERNAL" {
+		t.Fatalf("problem = %+v", problem)
+	}
+	finals := core.finalizes()
+	if len(finals) != 1 || finals[0].Outcome != "failed" || finals[0].ErrorCode != "INTERNAL" {
+		t.Fatalf("finalizes = %+v", finals)
+	}
+	if count(&cancelHits) == 0 {
+		t.Fatal("agent cancel not called")
+	}
+}
+
+func TestSSEClientDisconnectBeforeHeadersCancelsRun(t *testing.T) {
+	core := &sseStubCore{authorizeBody: `{"status":"running","request_id":"req-1"}`}
+	coreSrv := startStub(t, core.handler())
+	cancelHits := int32(0)
+	agentStarted := make(chan struct{})
+	agentSrv := startStub(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/cancel"):
+			increment(&cancelHits)
+			w.WriteHeader(http.StatusAccepted)
+		case strings.HasSuffix(r.URL.Path, "/events"):
+			close(agentStarted)
+			<-r.Context().Done()
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+
+	a := newTestApp(t, coreSrv, agentSrv)
+	srv := startStub(t, a.routes().ServeHTTP)
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/v1/runs/run-1/events", nil)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: "sess-1"})
+	done := make(chan error, 1)
+	go func() {
+		resp, err := srv.Client().Do(req)
+		if resp != nil {
+			_ = resp.Body.Close()
+		}
+		done <- err
+	}()
+
+	select {
+	case <-agentStarted:
+	case <-time.After(time.Second):
+		cancel()
+		t.Fatal("Agent stream request did not start")
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("browser request did not stop after disconnect")
+	}
+
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if len(core.finalizes()) > 0 && count(&cancelHits) > 0 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	finals := core.finalizes()
+	if len(finals) != 1 || finals[0].Outcome != "cancelled" {
+		t.Fatalf("finalizes = %+v", finals)
+	}
+	if count(&cancelHits) == 0 {
+		t.Fatal("agent cancel not called")
 	}
 }
 

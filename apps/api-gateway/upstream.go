@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -35,11 +36,12 @@ type upstreamResponse struct {
 	err         error
 }
 
-func newHTTPClient(connectTimeout time.Duration) *http.Client {
+func newHTTPClient(connectTimeout, responseHeaderTimeout time.Duration) *http.Client {
 	return &http.Client{
 		Transport: &http.Transport{
-			DialContext:         (&net.Dialer{Timeout: connectTimeout}).DialContext,
-			MaxIdleConnsPerHost: 4,
+			DialContext:           (&net.Dialer{Timeout: connectTimeout}).DialContext,
+			ResponseHeaderTimeout: responseHeaderTimeout,
+			MaxIdleConnsPerHost:   4,
 		},
 	}
 }
@@ -48,10 +50,18 @@ func newUpstream(cfg config) *upstream {
 	return &upstream{
 		coreBase:     strings.TrimRight(cfg.CoreURL, "/"),
 		agentBase:    strings.TrimRight(cfg.AgentURL, "/"),
-		coreClient:   newHTTPClient(coreConnectTimeout),
-		agentClient:  newHTTPClient(agentConnectTimeout),
-		streamClient: newHTTPClient(agentConnectTimeout),
+		coreClient:   newHTTPClient(coreConnectTimeout, 0),
+		agentClient:  newHTTPClient(agentConnectTimeout, 0),
+		streamClient: newHTTPClient(agentConnectTimeout, sseFirstEventTimeout),
 	}
+}
+
+func isTimeoutError(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var networkError net.Error
+	return errors.As(err, &networkError) && networkError.Timeout()
 }
 
 func doJSON(ctx context.Context, client *http.Client, url, method string, body []byte, headers map[string]string) upstreamResponse {

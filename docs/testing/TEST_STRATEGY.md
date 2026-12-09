@@ -13,7 +13,7 @@
 
 | 层次 | 位置与命令 | 覆盖 |
 | --- | --- | --- |
-| 单元 | 各服务测试目录（命令见 `LOCAL_DEVELOPMENT.md`） | Gateway 20 项（CSRF/Origin、Cookie 与限流、请求 ID、创建运行编排与回滚、SSE 转发/终态翻译/合成、断连取消）；Core CTest 5 项（JSON、路由、口令哈希、健康）；Agent 13 项（注册幂等、事件顺序与终态、取消、SSE 编码）；Web Vitest 15 项（问题响应/健康解析、SSE 分帧、App 用户流程、医疗提示与消息分页） |
+| 单元 | 各服务测试目录（命令见 `LOCAL_DEVELOPMENT.md`） | Gateway 24 项（CSRF/Origin、Cookie 与限流、请求 ID、创建运行编排与回滚、SSE 转发/终态翻译/合成、首事件超时、响应头超时、上游拒绝、响应头前后断连取消）；Core CTest 5 项（JSON、路由、口令哈希、健康）；Agent 13 项（注册幂等、事件顺序与终态、取消、SSE 编码）；Web Vitest 15 项（问题响应/健康解析、SSE 分帧、App 用户流程、医疗提示与消息分页） |
 | 合同 | `tools/check_contracts.py` | 合同文件语法、必需文件、错误码登记一致性 |
 | 集成 | `tests/integration/smoke.sh`、`tests/integration/api.sh` | 连通冒烟；未登录拒绝、登录与 Cookie、CSRF/Origin、会话与运行幂等重放与冲突、SSE 事件顺序与单一终态、完成后持久化与历史重载、跨用户及跨租户拒绝、取消终态与策略 A 占位、消息分页（默认最新页、游标向前翻更早、非法游标 400） |
 | 评测 | `tests/evaluation/run_eval.py`（用例清单见 `tests/evaluation/README.md`） | 用户可见结果级：基础完成回合、第二轮上下文接线、幂等重放同一 run_id、超长输入拒绝、取消终态与占位 |

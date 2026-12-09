@@ -11,7 +11,7 @@
 | Gateway → Core | 普通请求 | 5s |
 | Gateway → Core | 持久化写 | 10s |
 | Gateway → Agent | 建连 | 2s |
-| Gateway → Agent | 首个事件 | 30s |
+| Gateway → Agent | SSE 响应头及首个完整事件 | 合计 30s |
 | Gateway → Agent | 事件间隔 | 60s |
 | Gateway → Agent | 单次运行总时长 | 300s |
 | Agent → 模型 | 首 token | 30s |
