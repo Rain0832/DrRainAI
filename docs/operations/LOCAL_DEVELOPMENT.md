@@ -2,6 +2,24 @@
 
 按组件以原生进程运行，不要求 Docker/Compose（ADR-04）。启动顺序：PostgreSQL → Core → Agent Runtime → Gateway → Web。
 
+## 一键本地开发
+
+准备本机 PostgreSQL 数据库并配置 `CORE_DATABASE_URL`。首次初始化仅对空的本地开发库执行：
+
+```sh
+DRRAIN_DEV_ALLOW_MIGRATIONS=1 CORE_DATABASE_URL=postgresql://localhost/drrain_dev bash tools/dev.sh migrate
+```
+
+`migrate` 会检查数据库经回环地址或 Unix socket 访问且 `public` schema 为空；检测到已有表即拒绝执行。该命令不会创建数据库。数据库用户名、认证方式按本机 PostgreSQL 配置提供，不要把口令写入源码或命令历史。若只安装了 Docker，可将 `DEV_PG_CONTAINER` 和 `DEV_PG_DB` 指向本地 PostgreSQL 容器；`CORE_DATABASE_URL` 仍须指向同一数据库供应用连接。
+
+确保 Web 依赖已安装后，在同一 Shell 中运行：
+
+```sh
+CORE_DATABASE_URL=postgresql://localhost/drrain_dev bash tools/dev.sh up
+```
+
+默认使用 Mock 提供方，启动 Core、Agent、Gateway 与 HTTPS Web 开发服务器；访问 `https://127.0.0.1:5173`，按浏览器提示信任本机临时证书。开发服务器以前台方式运行，按 Ctrl-C 会停止本次启动的进程并清理临时证书。已有 PostgreSQL 可直接使用，不要求 Docker；`CORE_DATABASE_URL` 必须由开发者显式提供。使用豆包时须另行在本机受控环境设置 `AGENT_PROVIDER=doubao`、`DOUBAO_API_KEY` 和 `DOUBAO_MODEL`。
+
 ## 常用命令
 
 - Gateway（Go 1.22+）：`cd apps/api-gateway && go vet ./... && go test ./...`
