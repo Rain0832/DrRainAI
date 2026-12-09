@@ -6,6 +6,7 @@ set -euo pipefail
 #
 # 必填环境变量：E2E_IDENTIFIER、E2E_PASSWORD（账号 A）。
 # 可选：E2E_IDENTIFIER_B、E2E_PASSWORD_B（账号 B，用于跨用户拒绝测试）；
+#       E2E_TENANT_TEST=1（仅限隔离测试库，验证跨租户拒绝；需要数据库访问）；
 #       E2E_TEST_CANCEL=1（需 AGENT_MOCK_DELAY_MS 较大，验证取消终态）。
 #
 # 用法：E2E_IDENTIFIER=alice E2E_PASSWORD=... bash tests/integration/api.sh [BASE_URL]
@@ -15,6 +16,7 @@ E2E_IDENTIFIER="${E2E_IDENTIFIER:?需提供 E2E_IDENTIFIER（合成测试账号�
 E2E_PASSWORD="${E2E_PASSWORD:?需提供 E2E_PASSWORD}"
 E2E_IDENTIFIER_B="${E2E_IDENTIFIER_B:-}"
 E2E_PASSWORD_B="${E2E_PASSWORD_B:-}"
+E2E_TENANT_TEST="${E2E_TENANT_TEST:-0}"
 E2E_TEST_CANCEL="${E2E_TEST_CANCEL:-0}"
 
 WORK="$(mktemp -d)"
@@ -28,6 +30,14 @@ http() {
   local method="$1" path="$2"
   shift 2
   curl -sS -o "$WORK/body" -w '%{http_code}' -X "$method" --max-time 30 "$@" "$BASE_URL$path"
+}
+
+db_psql() {
+  if [ -n "${E2E_PG_CONTAINER:-}" ]; then
+    docker exec -i "$E2E_PG_CONTAINER" psql -U postgres -d "${E2E_PG_DB:?}" -q -v ON_ERROR_STOP=1 "$@"
+  else
+    psql "${CORE_DATABASE_URL:?}" -q -v ON_ERROR_STOP=1 "$@"
+  fi
 }
 
 # cookie_value HEADERS NAME：从响应头中取 Set-Cookie 的值
@@ -222,12 +232,84 @@ if [ -n "$E2E_IDENTIFIER_B" ] && [ -n "$E2E_PASSWORD_B" ]; then
     -d "{\"identifier\":\"$E2E_IDENTIFIER_B\",\"password\":\"$E2E_PASSWORD_B\"}" \
     "$BASE_URL/v1/auth/login"
   SESSION_B="$(cookie_value "$WORK/login-b.headers" "__Host-drrain_session")"
+  CSRF_B="$(cookie_value "$WORK/login-b.headers" "__Host-drrain_csrf")"
+  PRINCIPAL_B="$(body_field principal_id)"
   [ -n "$SESSION_B" ] || fail "账号 B 登录失败"
+  [ -n "$CSRF_B" ] || fail "账号 B 登录响应缺少 CSRF Cookie"
+  [ -n "$PRINCIPAL_B" ] || fail "账号 B 登录响应缺少 principal_id"
   status="$(http GET "/v1/conversations/$CONVERSATION_ID/messages" -H "Cookie: __Host-drrain_session=$SESSION_B")"
   assert_eq "$status" "404" "用户 B 读取用户 A 的会话被拒"
   pass "验收 1c：未授权用户不能读取他人会话（404）"
 else
   echo "SKIP: 未提供 E2E_IDENTIFIER_B/E2E_PASSWORD_B，跳过跨用户拒绝测试（验收 1c）"
+fi
+
+# --- 5b. 跨租户资源拒绝（仅隔离测试库） ----------------------------------
+if [ "$E2E_TENANT_TEST" = "1" ]; then
+  [ -n "${CORE_DATABASE_URL:-}" ] || [ -n "${E2E_PG_CONTAINER:-}" ] || fail "跨租户测试需要隔离数据库访问"
+  [ -n "${E2E_IDENTIFIER_B:-}" ] && [ -n "${E2E_PASSWORD_B:-}" ] || fail "跨租户测试需要账号 B"
+  TENANT_A_ID="$(uuid)"
+  TENANT_B_ID="$(uuid)"
+  PARTICIPANT_B_ID="$(uuid)"
+
+  db_psql -v tenant_a="$TENANT_A_ID" -v tenant_b="$TENANT_B_ID" \
+    -v principal_a="$PRINCIPAL_A" -v principal_b="$PRINCIPAL_B" <<'SQL'
+BEGIN;
+INSERT INTO tenants (tenant_id, tenant_type, name)
+VALUES (:'tenant_a', 'hospital', 'E2E 合成医院 A'), (:'tenant_b', 'hospital', 'E2E 合成医院 B');
+INSERT INTO memberships (principal_id, tenant_id, role)
+VALUES (:'principal_a', :'tenant_a', 'doctor'), (:'principal_b', :'tenant_b', 'doctor');
+COMMIT;
+SQL
+
+  updated="$(db_psql -At -v conversation_id="$CONVERSATION_ID" -v tenant_a="$TENANT_A_ID" <<'SQL'
+UPDATE conversations SET tenant_id = :'tenant_a'
+WHERE conversation_id = :'conversation_id'
+RETURNING conversation_id;
+SQL
+)"
+  [ "$updated" = "$CONVERSATION_ID" ] || fail "跨租户测试会话未能归属租户 A"
+  db_psql -v participant_id="$PARTICIPANT_B_ID" -v conversation_id="$CONVERSATION_ID" \
+    -v principal_b="$PRINCIPAL_B" <<'SQL'
+INSERT INTO participants (participant_id, conversation_id, participant_type, principal_id)
+VALUES (:'participant_id', :'conversation_id', 'principal', :'principal_b');
+SQL
+  updated="$(db_psql -At -v run_id="$RUN_ID" -v principal_b="$PRINCIPAL_B" <<'SQL'
+UPDATE runs SET principal_id = :'principal_b'
+WHERE run_id = :'run_id'
+RETURNING run_id;
+SQL
+)"
+  [ "$updated" = "$RUN_ID" ] || fail "跨租户测试运行未能构造"
+
+  COOKIE_B="__Host-drrain_session=$SESSION_B; __Host-drrain_csrf=$CSRF_B"
+  AUTH_B=(-H "Cookie: $COOKIE_B")
+  WRITE_B=(-H "Cookie: $COOKIE_B" -H "X-CSRF-Token: $CSRF_B" -H 'Content-Type: application/json')
+
+  status="$(http GET "/v1/conversations/$CONVERSATION_ID/messages" "${AUTH_A[@]}")"
+  assert_eq "$status" "200" "租户 A 成员仍可读取本租户会话"
+  status="$(http GET '/v1/conversations?limit=50' "${AUTH_B[@]}")"
+  assert_eq "$status" "200" "租户 B 会话列表"
+  python3 - "$WORK/body" "$CONVERSATION_ID" <<'PY' || fail "会话列表泄露了其他租户资源"
+import json, sys
+
+payload = json.load(open(sys.argv[1], encoding="utf-8"))
+if any(item["conversation_id"] == sys.argv[2] for item in payload["conversations"]):
+    sys.exit(1)
+PY
+  status="$(http GET "/v1/conversations/$CONVERSATION_ID/messages" "${AUTH_B[@]}")"
+  assert_eq "$status" "404" "租户 B 成员读取租户 A 会话被拒"
+  assert_eq "$(body_code)" "NOT_FOUND" "跨租户会话错误码"
+  status="$(http POST "/v1/conversations/$CONVERSATION_ID/runs" "${WRITE_B[@]}" \
+    -H "Idempotency-Key: e2e-cross-tenant-$(uuid)" -d '{"message":"合成跨租户测试"}')"
+  assert_eq "$status" "404" "租户 B 成员不能在租户 A 会话创建运行"
+  assert_eq "$(body_code)" "NOT_FOUND" "跨租户创建运行错误码"
+  status="$(http GET "/v1/runs/$RUN_ID/events" "${AUTH_B[@]}")"
+  assert_eq "$status" "404" "租户 B 成员读取租户 A 运行被拒"
+  assert_eq "$(body_code)" "RUN_NOT_FOUND" "跨租户运行错误码"
+  status="$(http POST "/v1/runs/$RUN_ID/cancel" "${WRITE_B[@]}" -d '')"
+  assert_eq "$status" "404" "租户 B 成员不能取消租户 A 运行"
+  pass "验收 1d：会话、运行的跨租户访问均拒绝且不泄露资源"
 fi
 
 # --- 6. 取消终态（可选） ---------------------------------------------------

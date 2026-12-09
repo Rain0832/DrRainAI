@@ -51,7 +51,7 @@ public:
 
     std::optional<RunRow> Find(const std::string& run_id);
 
-    /// 按所有权查找（用于取消与 SSE 授权）
+    /// 按运行创建者及资源租户成员关系查找（用于取消与 SSE 授权）
     std::optional<RunRow> FindForPrincipal(const std::string& run_id, const std::string& principal_id);
 
     // ---- 幂等键 ----

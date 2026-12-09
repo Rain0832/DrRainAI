@@ -36,6 +36,8 @@ if [ -n "${E2E_DATABASE_URL:-}" ]; then
 else
   DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:${PG_PORT}/${DB}"
 fi
+E2E_PG_CONTAINER=""
+if [ "$DOCKER_MODE" = "1" ]; then E2E_PG_CONTAINER="$PG"; fi
 
 ALICE_PW="$(openssl rand -hex 16)"
 BOB_PW="$(openssl rand -hex 16)"
@@ -143,6 +145,7 @@ if [ "$E2E_SKIP_API" != "1" ]; then
   bash tests/integration/smoke.sh "http://127.0.0.1:${GATEWAY_PORT}"
   E2E_IDENTIFIER=alice E2E_PASSWORD="$ALICE_PW" \
     E2E_IDENTIFIER_B=bob E2E_PASSWORD_B="$BOB_PW" \
+    E2E_TENANT_TEST=1 E2E_PG_CONTAINER="$E2E_PG_CONTAINER" E2E_PG_DB="$DB" \
     E2E_TEST_CANCEL="$E2E_TEST_CANCEL" \
     bash tests/integration/api.sh "http://127.0.0.1:${GATEWAY_PORT}"
 else

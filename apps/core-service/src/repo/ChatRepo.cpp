@@ -56,7 +56,8 @@ std::vector<ConversationRow> ChatRepo::ListForPrincipal(const std::string& princ
         std::string("SELECT ") + kConversationColumns +
             " FROM conversations c"
             " JOIN participants p ON p.conversation_id = c.conversation_id AND p.principal_id = $1"
-            " WHERE ($2::uuid IS NULL OR (coalesce(c.last_message_at, c.created_at), c.conversation_id) <"
+            " WHERE EXISTS (SELECT 1 FROM memberships m WHERE m.principal_id = $1 AND m.tenant_id = c.tenant_id)"
+            "   AND ($2::uuid IS NULL OR (coalesce(c.last_message_at, c.created_at), c.conversation_id) <"
             "        (SELECT coalesce(last_message_at, created_at), conversation_id FROM conversations"
             "         WHERE conversation_id = $2))"
             " ORDER BY coalesce(c.last_message_at, c.created_at) DESC, c.conversation_id DESC"
@@ -86,7 +87,8 @@ std::optional<ConversationRow> ChatRepo::FindForPrincipal(const std::string& con
         std::string("SELECT ") + kConversationColumns +
             " FROM conversations c"
             " JOIN participants p ON p.conversation_id = c.conversation_id AND p.principal_id = $2"
-            " WHERE c.conversation_id = $1",
+            " WHERE c.conversation_id = $1"
+            "   AND EXISTS (SELECT 1 FROM memberships m WHERE m.principal_id = $2 AND m.tenant_id = c.tenant_id)",
         {conversation_id, principal_id});
     if (result.RowCount() == 0)
     {

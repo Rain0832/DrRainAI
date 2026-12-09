@@ -10,7 +10,7 @@
 - Web（Node 18+）：`cd apps/web && npm install && npm run typecheck && npm test && npm run build`
 - 合同校验：`pip install pyyaml && python3 tools/check_contracts.py`
 - 连通冒烟（需 PostgreSQL 与三个服务已启动）：`bash tests/integration/smoke.sh`
-- HTTP 验收（授权/幂等/SSE/历史/跨用户/取消）：见下节。
+- HTTP 验收（授权/幂等/SSE/历史/跨用户与跨租户/取消）：见下节；跨租户 SQL fixture 仅由 `run_e2e.sh` 在隔离测试库中启用。
 - 浏览器端到端（Playwright，需先安装 `cd apps/web && npm install && npx playwright install chromium`）：`bash tests/e2e/run_e2e.sh`（一键编排，自动生成临时证书并以 https 提供 Web；`E2E_EVAL=1` 时附带评测集，见下）。
 - Agent 评测集（需完整栈已启动）：`python3 tests/evaluation/run_eval.py --identifier alice --password <口令> [--include-slow]`（用例与字段见 `tests/evaluation/README.md`）。
 - 人工验收手册：`docs/testing/MANUAL_ACCEPTANCE.md`。

@@ -11,9 +11,9 @@ namespace
 {
 
 const char* kRunColumns =
-    "run_id, conversation_id, principal_id, coalesce(request_id, ''), status, (error_code IS NOT NULL),"
-    " coalesce(error_code, ''),"
-    " to_char(created_at at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')";
+    "r.run_id, r.conversation_id, r.principal_id, coalesce(r.request_id, ''), r.status, (r.error_code IS NOT NULL),"
+    " coalesce(r.error_code, ''),"
+    " to_char(r.created_at at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')";
 
 RunRow ReadRun(const db::Result& result, int row)
 {
@@ -59,7 +59,7 @@ bool RunRepo::SetTerminal(const std::string& run_id, const std::string& status,
 
 std::optional<RunRow> RunRepo::Find(const std::string& run_id)
 {
-    const db::Result result = conn_.Query(std::string("SELECT ") + kRunColumns + " FROM runs WHERE run_id = $1",
+    const db::Result result = conn_.Query(std::string("SELECT ") + kRunColumns + " FROM runs r WHERE r.run_id = $1",
                                           {run_id});
     if (result.RowCount() == 0)
     {
@@ -71,7 +71,10 @@ std::optional<RunRow> RunRepo::Find(const std::string& run_id)
 std::optional<RunRow> RunRepo::FindForPrincipal(const std::string& run_id, const std::string& principal_id)
 {
     const db::Result result = conn_.Query(
-        std::string("SELECT ") + kRunColumns + " FROM runs WHERE run_id = $1 AND principal_id = $2",
+        std::string("SELECT ") + kRunColumns +
+            " FROM runs r JOIN conversations c ON c.conversation_id = r.conversation_id"
+            " WHERE r.run_id = $1 AND r.principal_id = $2"
+            " AND EXISTS (SELECT 1 FROM memberships m WHERE m.principal_id = $2 AND m.tenant_id = c.tenant_id)",
         {run_id, principal_id});
     if (result.RowCount() == 0)
     {

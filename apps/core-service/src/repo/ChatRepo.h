@@ -59,11 +59,11 @@ public:
     void CreateConversation(const std::string& conversation_id, const std::string& tenant_id,
                             const std::string& creator_principal_id);
 
-    /// 当前主体可见的会话，按最近更新倒序；cursor 为上一页最后一条的 conversation_id
+    /// 当前主体作为参与者且属于资源租户成员时可见的会话，按最近更新倒序
     std::vector<ConversationRow> ListForPrincipal(const std::string& principal_id, int limit,
                                                   const std::optional<std::string>& cursor, bool* has_more);
 
-    /// 按所有权查找会话；非参与者返回 nullopt（不泄露存在性）
+    /// 按参与关系与租户成员关系查找会话；无权时返回 nullopt（不泄露存在性）
     std::optional<ConversationRow> FindForPrincipal(const std::string& conversation_id, const std::string& principal_id);
 
     /// 会话参与者（创建者与 AI）

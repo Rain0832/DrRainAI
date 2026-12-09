@@ -15,10 +15,10 @@
 | --- | --- | --- |
 | 单元 | 各服务测试目录（命令见 `LOCAL_DEVELOPMENT.md`） | Gateway 20 项（CSRF/Origin、Cookie 与限流、请求 ID、创建运行编排与回滚、SSE 转发/终态翻译/合成、断连取消）；Core CTest 5 项（JSON、路由、口令哈希、健康）；Agent 13 项（注册幂等、事件顺序与终态、取消、SSE 编码）；Web Vitest 15 项（问题响应/健康解析、SSE 分帧、App 用户流程、医疗提示与消息分页） |
 | 合同 | `tools/check_contracts.py` | 合同文件语法、必需文件、错误码登记一致性 |
-| 集成 | `tests/integration/smoke.sh`、`tests/integration/api.sh` | 连通冒烟；未登录拒绝、登录与 Cookie、CSRF/Origin、会话与运行幂等重放与冲突、SSE 事件顺序与单一终态、完成后持久化与历史重载、跨用户 404、取消终态与策略 A 占位、消息分页（默认最新页、游标向前翻更早、非法游标 400） |
+| 集成 | `tests/integration/smoke.sh`、`tests/integration/api.sh` | 连通冒烟；未登录拒绝、登录与 Cookie、CSRF/Origin、会话与运行幂等重放与冲突、SSE 事件顺序与单一终态、完成后持久化与历史重载、跨用户及跨租户拒绝、取消终态与策略 A 占位、消息分页（默认最新页、游标向前翻更早、非法游标 400） |
 | 评测 | `tests/evaluation/run_eval.py`（用例清单见 `tests/evaluation/README.md`） | 用户可见结果级：基础完成回合、第二轮上下文接线、幂等重放同一 run_id、超长输入拒绝、取消终态与占位 |
 | 浏览器 E2E | `apps/web`（`npm run e2e`；整链编排 `bash tests/e2e/run_e2e.sh`） | 真实浏览器操作：未登录仅登录表单、错误密码提示、登录→新建会话→发送→流式回复→刷新后历史仍在、长会话分页（默认最新页并加载更早）；取消用例由 `E2E_TEST_CANCEL=1` 且慢速模拟提供方门控 |
-| 人工验收 | `docs/testing/MANUAL_ACCEPTANCE.md` | 探索性与视觉确认场景 A1–A12 |
+| 人工验收 | `docs/testing/MANUAL_ACCEPTANCE.md` | 探索性与视觉确认场景 A1–A14 |
 
 ## 能力追溯矩阵
 
@@ -37,7 +37,7 @@
 | 超长输入被拒且界面可恢复 | 评测 04 | A9 |
 | 取消运行并落空内容占位 | `api.sh`、评测 05、Playwright 取消用例 | A10 |
 | 上游故障时的失败提示 | Gateway 终态合成单测 | A11 |
-| 跨用户数据隔离 | `api.sh`（404） | 随 `api.sh` 验证 |
+| 跨用户与跨租户数据隔离 | `api.sh`（404；租户测试使用隔离 E2E 数据库） | A14 |
 
 ## 盲区（明确未覆盖）
 
