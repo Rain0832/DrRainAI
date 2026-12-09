@@ -13,7 +13,7 @@
 
 | 层次 | 位置与命令 | 覆盖 |
 | --- | --- | --- |
-| 单元 | 各服务测试目录（命令见 `LOCAL_DEVELOPMENT.md`） | Gateway 20 项（CSRF/Origin、Cookie 与限流、请求 ID、创建运行编排与回滚、SSE 转发/终态翻译/合成、断连取消）；Core CTest 5 项（JSON、路由、口令哈希、健康）；Agent 13 项（注册幂等、事件顺序与终态、取消、SSE 编码）；Web Vitest 15 项（问题响应/健康解析、SSE 分帧、App 组件用户流程与消息分页） |
+| 单元 | 各服务测试目录（命令见 `LOCAL_DEVELOPMENT.md`） | Gateway 20 项（CSRF/Origin、Cookie 与限流、请求 ID、创建运行编排与回滚、SSE 转发/终态翻译/合成、断连取消）；Core CTest 5 项（JSON、路由、口令哈希、健康）；Agent 13 项（注册幂等、事件顺序与终态、取消、SSE 编码）；Web Vitest 15 项（问题响应/健康解析、SSE 分帧、App 用户流程、医疗提示与消息分页） |
 | 合同 | `tools/check_contracts.py` | 合同文件语法、必需文件、错误码登记一致性 |
 | 集成 | `tests/integration/smoke.sh`、`tests/integration/api.sh` | 连通冒烟；未登录拒绝、登录与 Cookie、CSRF/Origin、会话与运行幂等重放与冲突、SSE 事件顺序与单一终态、完成后持久化与历史重载、跨用户 404、取消终态与策略 A 占位、消息分页（默认最新页、游标向前翻更早、非法游标 400） |
 | 评测 | `tests/evaluation/run_eval.py`（用例清单见 `tests/evaluation/README.md`） | 用户可见结果级：基础完成回合、第二轮上下文接线、幂等重放同一 run_id、超长输入拒绝、取消终态与占位 |
@@ -27,6 +27,7 @@
 | 服务健康与就绪 | Gateway 健康单测、`smoke.sh` | A1 |
 | 登录、会话保持、退出 | Gateway 登录单测、`api.sh`、`App.test.tsx`、Playwright 全流程 | A2、A4 |
 | 登录失败提示且不进入应用 | `api.sh`（401/错误码）、Playwright 错误密码用例 | A3 |
+| 医疗安全提示在登录和应用中持续可见 | `App.test.tsx`（未登录与已登录状态） | A13 |
 | CSRF 与 Origin 拒绝 | Gateway 单测、`api.sh` | 随 `api.sh` 验证 |
 | 新建会话并出现在列表 | `api.sh`、`App.test.tsx`、Playwright | A5 |
 | 发送消息并流式看到回复 | `api.sh`、评测 01/02、`App.test.tsx`、Playwright | A6、A7 |

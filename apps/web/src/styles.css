@@ -33,6 +33,15 @@ header h1 {
   margin: 0;
 }
 
+.medical-disclaimer {
+  margin: 0;
+  padding: 10px 20px;
+  border-bottom: 1px solid #e8c894;
+  background: #fff7e6;
+  color: #5a3b00;
+  font-size: 14px;
+}
+
 .who {
   display: flex;
   align-items: center;

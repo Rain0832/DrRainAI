@@ -99,6 +99,9 @@ export function App() {
           </div>
         )}
       </header>
+      <aside className="medical-disclaimer" role="note">
+        本助手仅提供健康信息参考，不构成诊断或治疗建议。模型可能出错；如症状严重、突然恶化或存在危险，请立即联系当地急救服务或合格医疗人员。
+      </aside>
       {error !== null && (
         <p role="alert" className="error">
           {error}

@@ -66,7 +66,7 @@ function envelope(type: string, data: Record<string, unknown>): string {
 }
 
 describe("App 用户可见流程", () => {
-  it("未登录时仅显示登录表单", async () => {
+  it("未登录时显示登录表单和医疗安全提示", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "/v1/auth/me") {
@@ -80,6 +80,9 @@ describe("App 用户可见流程", () => {
 
     render(<App />);
     await screen.findByLabelText("登录标识");
+    expect(screen.getByRole("note").textContent).toBe(
+      "本助手仅提供健康信息参考，不构成诊断或治疗建议。模型可能出错；如症状严重、突然恶化或存在危险，请立即联系当地急救服务或合格医疗人员。",
+    );
     expect(screen.queryByRole("button", { name: "新建会话" })).toBeNull();
   });
 
@@ -132,6 +135,9 @@ describe("App 用户可见流程", () => {
     fireEvent.click(screen.getByRole("button", { name: "登录" }));
 
     await screen.findByRole("button", { name: "退出登录" });
+    expect(screen.getByRole("note").textContent).toBe(
+      "本助手仅提供健康信息参考，不构成诊断或治疗建议。模型可能出错；如症状严重、突然恶化或存在危险，请立即联系当地急救服务或合格医疗人员。",
+    );
     fireEvent.click(screen.getByRole("button", { name: "新建会话" }));
 
     const composer = await screen.findByPlaceholderText("输入消息，Enter 发送，Shift+Enter 换行");
