@@ -179,7 +179,7 @@ export function ChatView({ conversation, principal, onConversationChanged }: Pro
 
   return (
     <section className="chat">
-      <div className="messages">
+      <div className="messages" role="log" aria-label="会话消息">
         {messages.length === 0 && <p className="hint">提交你的第一个问题即可开始。</p>}
         {messages.length > 0 && nextCursor !== null && (
           <button type="button" className="load-older" disabled={loadingOlder} onClick={() => void loadOlder()}>
@@ -202,6 +202,7 @@ export function ChatView({ conversation, principal, onConversationChanged }: Pro
       )}
       <div className="composer">
         <textarea
+          aria-label="聊天消息"
           value={input}
           rows={3}
           maxLength={20000}

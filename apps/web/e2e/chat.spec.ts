@@ -17,6 +17,28 @@ test.describe("登录与会话", () => {
     await expect(page.getByRole("button", { name: "新建会话" })).toHaveCount(0);
   });
 
+  test("窄屏聊天布局可访问且没有横向溢出", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.goto("/");
+    await page.getByLabel("登录标识").fill(identifier);
+    await page.getByLabel("密码").fill(password);
+    await page.getByRole("button", { name: "登录" }).click();
+    await page.getByRole("button", { name: "新建会话" }).click();
+
+    await expect(page.getByRole("complementary", { name: "会话列表" })).toBeVisible();
+    await expect(page.getByRole("log", { name: "会话消息" })).toBeVisible();
+    const composer = page.getByRole("textbox", { name: "聊天消息" });
+    await expect(composer).toBeVisible();
+    await composer.fill("窄屏测试");
+    await composer.focus();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "发送" })).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    const outlineStyle = await composer.evaluate((element) => getComputedStyle(element).outlineStyle);
+    expect(outlineStyle).not.toBe("none");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  });
+
   test("错误密码显示错误提示且不进入应用", async ({ page }) => {
     await page.goto("/");
     await page.getByLabel("登录标识").fill(identifier);

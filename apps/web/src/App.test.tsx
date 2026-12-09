@@ -140,7 +140,7 @@ describe("App 用户可见流程", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "新建会话" }));
 
-    const composer = await screen.findByPlaceholderText("输入消息，Enter 发送，Shift+Enter 换行");
+    const composer = await screen.findByRole("textbox", { name: "聊天消息" });
     fireEvent.change(composer, { target: { value: "你好" } });
     fireEvent.click(screen.getByRole("button", { name: "发送" }));
 

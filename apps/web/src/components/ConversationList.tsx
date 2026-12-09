@@ -10,7 +10,7 @@ interface Props {
 
 export function ConversationList({ conversations, activeId, onSelect, onCreate, creating }: Props) {
   return (
-    <aside className="conversations">
+    <aside className="conversations" aria-label="会话列表">
       <button type="button" onClick={onCreate} disabled={creating}>
         {creating ? "创建中…" : "新建会话"}
       </button>

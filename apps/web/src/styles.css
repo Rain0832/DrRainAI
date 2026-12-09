@@ -62,6 +62,13 @@ button:disabled {
   opacity: 0.55;
 }
 
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid #2f6fed;
+  outline-offset: 2px;
+}
+
 button.active {
   border-color: #2f6fed;
   color: #2f6fed;
@@ -222,4 +229,57 @@ button.active {
   color: #6b7580;
   background: #ffffff;
   border-top: 1px solid #e3e6ea;
+}
+
+@media (max-width: 700px) {
+  header {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 16px;
+  }
+
+  .who {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .medical-disclaimer {
+    padding: 10px 16px;
+  }
+
+  .login {
+    width: calc(100% - 32px);
+    margin: 32px auto;
+    padding: 20px;
+  }
+
+  .layout {
+    flex-direction: column;
+  }
+
+  .conversations {
+    width: auto;
+    max-height: 190px;
+    border-right: 0;
+    border-bottom: 1px solid #e3e6ea;
+  }
+
+  .conversations button,
+  .composer button {
+    min-height: 44px;
+  }
+
+  .chat {
+    min-height: 55vh;
+    padding: 12px 16px;
+  }
+
+  .bubble {
+    max-width: 92%;
+  }
+
+  .composer textarea {
+    min-width: 0;
+    font-size: 16px;
+  }
 }
