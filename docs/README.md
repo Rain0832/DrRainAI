@@ -16,6 +16,7 @@ GitHub Wiki 是独立于本代码仓库的页面空间。本仓库的 `docs/wiki
 | 了解产品范围与流程 | [产品规格](product/PRODUCT_SPEC.md)、[MVP 范围](product/MVP_SCOPE.md)、[用户流程](product/USER_WORKFLOWS.md) |
 | 理解架构与内部接口 | [架构与组件边界](architecture/README.md)、[内部接口](architecture/INTERNAL_API.md) |
 | 查决策背景 | [ADR 当前基线与索引](decisions/README.md) |
+| 查看阶段实施状态与差距 | [实施基线](workflow/IMPLEMENTATION_BASELINE.md) |
 | 改数据模型或迁移 | [数据模型](data/DATA_MODEL.md)、[ADR-03](decisions/ADR-03-data-storage-and-migrations.md) |
 | 改身份、授权或医疗数据 | [身份与访问控制 ADR](decisions/ADR-07-identity-auth-and-access-control.md)、[医疗安全](security/MEDICAL_SAFETY.md)、[隐私与保留](security/PRIVACY_AND_RETENTION.md) |
 | 改 Agent 行为 | [Agent 运行时](agent/AGENT_RUNTIME.md)、[工具策略](agent/TOOL_POLICY.md)、[评估](agent/EVALUATION.md) |
@@ -40,7 +41,7 @@ GitHub Wiki 是独立于本代码仓库的页面空间。本仓库的 `docs/wiki
 | `agent/` | 运行时、工具策略、评估原则 |
 | `operations/` | 配置、限制、本地开发、部署、可观测性 |
 | `testing/` | 测试策略与人工验收 |
-| `workflow/` | 仓库协作流程 |
+| `workflow/` | 仓库协作流程与实施基线 |
 | `migration/` | 旧项目的只读参考映射 |
 | `diagrams/` | 架构与流程图源文件 |
 
